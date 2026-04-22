@@ -1,0 +1,45 @@
+{
+  "os": "Linux-6.8.0-85-generic-x86_64-with-glibc2.39",
+  "python": "CPython 3.10.18",
+  "startedAt": "2026-04-22T08:59:08.109426Z",
+  "args": [
+    "--strategies",
+    "esm2_lora",
+    "--run_name",
+    "esm_lora_v2",
+    "--mlflow"
+  ],
+  "program": "/home/meta/karenpail247/TmProt/src/scripts/run_strategies.py",
+  "codePath": "src/scripts/run_strategies.py",
+  "codePathLocal": "src/scripts/run_strategies.py",
+  "git": {
+    "remote": "git@github.com:pailozka/TmProt.git",
+    "commit": "e02edd1775faa060c983267ae9b9565a82bdfbaf"
+  },
+  "email": "pkpayl@gmail.com",
+  "root": "/home/meta/karenpail247/TmProt",
+  "host": "jupyter-karenpail247--base",
+  "executable": "/home/jovyan/my-conda-envs/tmprot/bin/python",
+  "cpu_count": 64,
+  "cpu_count_logical": 128,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "gpu_count": 1,
+  "disk": {
+    "/": {
+      "total": "7996761440256",
+      "used": "3738191413248"
+    }
+  },
+  "memory": {
+    "total": "540823605248"
+  },
+  "gpu_nvidia": [
+    {
+      "name": "NVIDIA A100 80GB PCIe",
+      "architecture": "Ampere",
+      "uuid": "GPU-df1e60f7-1598-ace7-d529-5495614eb8c2"
+    }
+  ],
+  "cudaVersion": "13.0",
+  "writerId": "086m1uirz5wd36mi19mcnn19xx3aeahc"
+}

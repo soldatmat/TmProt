@@ -1,0 +1,9 @@
+{
+  "timestamp": "2026-04-22T09:00:39.658074",
+  "strategies": {
+    "esm2_lora": true
+  },
+  "strategies_run": [
+    "esm2_lora"
+  ]
+}

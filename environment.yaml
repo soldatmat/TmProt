@@ -1,0 +1,34 @@
+name: tmprot
+channels:
+  - pytorch
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.10
+  - pip
+  - pytorch=2.5.1
+  - torchvision=0.20.1
+  - torchaudio=2.5.1
+  - pandas
+  - scipy
+  - scikit-learn
+  - seaborn
+  - prettytable
+  - numpy
+  - matplotlib
+  - packaging
+  - pip:
+      - transformers==4.47.1
+      - accelerate==1.1.1
+      - datasets>=2.18.0
+      - pyarrow>=14.0.1
+      - peft==0.13.2
+      - wandb
+      - optuna
+      - nvitop
+      - mlflow
+      - dagshub
+      - biopython
+      - fair-esm
+      - omegaconf>=2.3
