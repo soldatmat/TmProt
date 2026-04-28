@@ -329,15 +329,19 @@ def main():
     )
 
     cbar = plt.colorbar(scatter, ax=ax)
-    cbar.set_label("Tm (°C)", fontsize=12)
+    cbar.set_label("Tm (°C)", fontsize=16, fontweight='bold')
+    cbar.ax.tick_params(labelsize=14)
 
-    ax.set_xlabel("Average pLDDT", fontsize=12, fontweight='bold')
-    ax.set_ylabel("MAE (°C)", fontsize=12, fontweight='bold')
-    ax.set_title(f"AlphaFold pLDDT vs Prediction Error", fontsize=14, fontweight='bold')
-    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("Average pLDDT", fontsize=18, fontweight='bold')
+    ax.set_ylabel("MAE (°C)", fontsize=18, fontweight='bold')
+    ax.grid(False)
 
-    # Add correlation annotation
-    ax.text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16)
+    # Increase tick label sizes
+    ax.tick_params(axis='both', which='major', labelsize=15)
+
+    # Add correlation annotation (moved upper)
+    ax.text(0.05, 0.95, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16,
+            bbox=dict(facecolor='white', alpha=0.9, edgecolor='black', linewidth=1.5))
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')
