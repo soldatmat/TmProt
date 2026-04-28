@@ -11,7 +11,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
 import joblib
 from typing import List, Tuple
 
@@ -314,38 +313,31 @@ def main():
     print(f"✓ Saved analysis CSV to {output_csv}")
 
     # Create scatter plot
-    from sklearn.metrics import r2_score
+    from scipy import stats
 
-    r2 = r2_score(merged_df['avg_plddt'], merged_df['MAE'])
+    r, p = stats.pearsonr(merged_df['avg_plddt'], merged_df['MAE'])
 
-    plt.figure(figsize=(10, 7))
-    scatter = sns.scatterplot(
-        data=merged_df,
-        x='avg_plddt',
-        y='MAE',
-        c='Tm_Actual',
+    fig, ax = plt.subplots(figsize=(14, 10))
+    scatter = ax.scatter(
+        merged_df['avg_plddt'],
+        merged_df['MAE'],
+        c=merged_df['Tm_Actual'],
         cmap='viridis',
         edgecolor='black',
         alpha=0.7,
         s=100
     )
 
-    cbar = plt.colorbar(scatter.collections[0])
+    cbar = plt.colorbar(scatter, ax=ax)
     cbar.set_label("Tm (°C)", fontsize=12)
 
-    plt.xlabel("Average pLDDT", fontsize=12, fontweight='bold')
-    plt.ylabel("MAE (°C)", fontsize=12, fontweight='bold')
-    plt.title(f"AlphaFold pLDDT vs Prediction Error (R² = {r2:.3f})", fontsize=14, fontweight='bold')
-    plt.grid(True, alpha=0.3)
+    ax.set_xlabel("Average pLDDT", fontsize=12, fontweight='bold')
+    ax.set_ylabel("MAE (°C)", fontsize=12, fontweight='bold')
+    ax.set_title(f"AlphaFold pLDDT vs Prediction Error", fontsize=14, fontweight='bold')
+    ax.grid(True, alpha=0.3)
 
-    # Add R² annotation
-    plt.text(
-        merged_df['avg_plddt'].min(),
-        merged_df['MAE'].max(),
-        f'R² = {r2:.3f}\nn = {len(merged_df)}',
-        fontsize=11,
-        bbox=dict(facecolor='white', alpha=0.8, edgecolor='black')
-    )
+    # Add correlation annotation
+    ax.text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16)
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')
@@ -362,8 +354,8 @@ def main():
     print(f"Min pLDDT (pooled):    {merged_df['min_plddt'].min():.2f}")
     print(f"Max pLDDT (pooled):    {merged_df['max_plddt'].max():.2f}")
     print(f"\nMAE:                   {merged_df['MAE'].mean():.2f} ± {merged_df['MAE'].std():.2f}")
-    print(f"R² (pLDDT vs MAE):     {r2:.3f}")
-    print(f"Pearson corr:          {merged_df['avg_plddt'].corr(merged_df['MAE']):.3f}")
+    print(f"Pearson r:             {r:.3f}")
+    print(f"p-value:               {p:.2g}")
     print("=" * 70 + "\n")
 
 
