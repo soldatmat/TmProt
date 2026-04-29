@@ -226,7 +226,7 @@ def main():
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
     pdb_dir = project_root / "data" / "alphafold_structures"
     output_csv = project_root / "data" / "promelt" / "processed" / f"plddt_mae_analysis_{args.run_name}.csv"
-    output_plot = project_root / "images" / f"plddt_mae_scatter_{args.run_name}.png"
+    output_plot = project_root / "images" / args.run_name / "plddt_mae_scatter.png"
 
     os.makedirs(pdb_dir, exist_ok=True)
     os.makedirs(output_plot.parent, exist_ok=True)
@@ -317,7 +317,7 @@ def main():
 
     r, p = stats.pearsonr(merged_df['avg_plddt'], merged_df['MAE'])
 
-    fig, ax = plt.subplots(figsize=(14, 10))
+    fig, ax = plt.subplots(figsize=(10, 8))
     scatter = ax.scatter(
         merged_df['avg_plddt'],
         merged_df['MAE'],
@@ -329,19 +329,24 @@ def main():
     )
 
     cbar = plt.colorbar(scatter, ax=ax)
-    cbar.set_label("Tm (°C)", fontsize=16, fontweight='bold')
-    cbar.ax.tick_params(labelsize=14)
+    cbar.set_label("Tm (°C)", fontsize=22, fontweight='bold', labelpad=10)
+    cbar.ax.tick_params(labelsize=18)
 
-    ax.set_xlabel("Average pLDDT", fontsize=18, fontweight='bold')
-    ax.set_ylabel("MAE (°C)", fontsize=18, fontweight='bold')
+    ax.set_xlabel("Average pLDDT", fontsize=22, fontweight='bold', labelpad=10)
+    ax.set_ylabel("MAE (°C)", fontsize=22, fontweight='bold', labelpad=10)
     ax.grid(False)
+    plt.rcParams["axes.edgecolor"] = 'black'
+    ax.spines['top'].set_visible(True)
+    ax.spines['right'].set_visible(True)
+    ax.spines['left'].set_linewidth(1.5)
+    ax.spines['bottom'].set_linewidth(1.5)
 
-    # Increase tick label sizes
-    ax.tick_params(axis='both', which='major', labelsize=15)
+    # Thick ticks and large numbers
+    ax.tick_params(axis='both', direction='out', length=6, width=1.5, labelsize=18)
 
-    # Add correlation annotation (moved upper)
-    ax.text(0.05, 0.95, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16,
-            bbox=dict(facecolor='white', alpha=0.9, edgecolor='black', linewidth=1.5))
+    # Add correlation annotation (no box)
+    ax.text(0.05, 0.95, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=18,
+            verticalalignment='top')
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')

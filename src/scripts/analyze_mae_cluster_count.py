@@ -5,15 +5,21 @@ Compares MAE against the cluster_count from test set CSV.
 """
 
 import os
+import sys
+import json
 import argparse
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 import seaborn as sns
 import joblib
 from scipy import stats
-from typing import Tuple
+
+_project_root = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(_project_root))
+from src.eval.metrics import get_metrics
 
 
 def extract_test_embeddings(
@@ -64,16 +70,16 @@ def extract_test_embeddings(
 
 def load_test_predictions(
     model_path: str,
-    promelt_csv: str,
+    clusters_csv: str,
     embeddings_csv: str,
-    project_root: Path
 ) -> pd.DataFrame:
     """
     Load baseline MLP model and generate test set predictions.
+    Uses meltome_protherm_clusters.csv (stage==test) to match the original training pipeline.
 
     Args:
         model_path: Path to saved MLP model (.joblib)
-        promelt_csv: Path to ProMelt raw CSV with ProteinID and Tm
+        clusters_csv: Path to meltome_protherm_clusters.csv with stage column
         embeddings_csv: Path to test embeddings CSV
         project_root: Project root directory
 
@@ -86,30 +92,21 @@ def load_test_predictions(
     mlp = joblib.load(model_path)
     print(f"✓ Loaded model from {model_path}")
 
-    # Generate embeddings if they don't exist
+    # Load test split from clusters CSV (same source as the original strategy)
+    if not os.path.exists(clusters_csv):
+        raise FileNotFoundError(f"Clusters CSV not found: {clusters_csv}")
+
+    clusters_df = pd.read_csv(clusters_csv)[["ProteinID", "Tm", "stage"]]
+    test_labels = clusters_df[clusters_df["stage"] == "test"][["ProteinID", "Tm"]]
+    print(f"✓ Loaded {len(test_labels)} test labels from clusters CSV")
+
     if not os.path.exists(embeddings_csv):
-        print(f"⚠ Embeddings not found at {embeddings_csv}")
-        print("  Generating embeddings for test set...")
-        if not extract_test_embeddings(promelt_csv, embeddings_csv, project_root):
-            raise RuntimeError("Failed to extract test embeddings")
+        raise FileNotFoundError(f"Embeddings not found: {embeddings_csv}")
 
-    # Load embeddings
     embeddings_df = pd.read_csv(embeddings_csv).dropna()
+    embedding_cols = [c for c in embeddings_df.columns if c.startswith('embedding_')]
+    embeddings_df = embeddings_df.rename(columns={c: str(int(c.split('_')[1])) for c in embedding_cols})
     print(f"✓ Loaded {len(embeddings_df)} test embeddings")
-
-    # Rename embedding columns from 'embedding_*' to numeric indices to match model training
-    embedding_cols = [col for col in embeddings_df.columns if col.startswith('embedding_')]
-    if embedding_cols:
-        rename_map = {col: str(int(col.split('_')[1])) for col in embedding_cols}
-        embeddings_df = embeddings_df.rename(columns=rename_map)
-
-    # Load Tm labels
-    if not os.path.exists(promelt_csv):
-        raise FileNotFoundError(f"Test data CSV not found: {promelt_csv}")
-
-    promelt_df = pd.read_csv(promelt_csv)
-    test_labels = promelt_df[["ProteinID", "Tm"]]
-    print(f"✓ Loaded {len(test_labels)} test labels")
 
     # Merge labels with embeddings
     merged_df = pd.merge(test_labels, embeddings_df, on="ProteinID")
@@ -121,7 +118,6 @@ def load_test_predictions(
     # Generate predictions
     y_pred = mlp.predict(X_test)
 
-    # Create results DataFrame
     results_df = pd.DataFrame({
         'ProteinID': protein_ids,
         'Tm_Actual': y_test.values,
@@ -150,10 +146,12 @@ def main():
 
     # Paths
     model_path = project_root / "models" / args.run_name / "mlp.joblib"
+    test_metrics_json = project_root / "models" / args.run_name / "test.json"
+    clusters_csv = project_root / "data" / "promelt" / "processed" / "meltome_protherm_clusters.csv"
     promelt_csv = project_root / "data" / "promelt" / "raw" / "test_promelt_seq.csv"
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
     output_csv = project_root / "data" / "promelt" / "processed" / f"mae_cluster_analysis_{args.run_name}.csv"
-    output_plot = project_root / "images" / f"mae_cluster_histogram_{args.run_name}.png"
+    output_plot = project_root / "images" / args.run_name / "mae_cluster_histogram.png"
 
     os.makedirs(output_plot.parent, exist_ok=True)
 
@@ -167,73 +165,92 @@ def main():
     try:
         predictions_df = load_test_predictions(
             str(model_path),
-            str(promelt_csv),
+            str(clusters_csv),
             str(embeddings_csv),
-            project_root
         )
     except Exception as e:
         print(f"✗ Failed to load predictions: {e}")
         return
 
-    # Step 2: Load cluster counts
-    print("\n[2/3] Loading cluster counts from test CSV...")
+    # Verify metrics on full test set before any merging
+    pre_merge_rmse, pre_merge_mae, pre_merge_r2, pre_merge_pcc, pre_merge_scc = get_metrics(
+        predictions_df['Tm_Predicted'].values,
+        predictions_df['Tm_Actual'].values
+    )
+    with open(test_metrics_json) as f:
+        expected = json.load(f)
+    print(f"\n{'─'*50}")
+    print("Metric verification (pre-merge vs test.json):")
+    print(f"{'Metric':<8} {'Computed':>10} {'Expected':>10} {'Match':>6}")
+    print(f"{'─'*36}")
+    for name, computed, key in [
+        ('RMSE', pre_merge_rmse, 'RMSE'),
+        ('MAE',  pre_merge_mae,  'MAE'),
+        ('R2',   pre_merge_r2,   'R2'),
+        ('PCC',  pre_merge_pcc,  'PCC'),
+        ('SCC',  pre_merge_scc,  'SCC'),
+    ]:
+        match = '✓' if abs(computed - expected[key]) < 1e-3 else '✗'
+        print(f"{name:<8} {computed:>10.4f} {expected[key]:>10.4f} {match:>6}")
+    print(f"{'─'*50}\n")
+
+    # Step 2: Load cluster info
+    print("\n[2/3] Loading cluster info from test CSV...")
     if not os.path.exists(promelt_csv):
         print(f"✗ Test CSV not found: {promelt_csv}")
         return
 
     test_df = pd.read_csv(promelt_csv)
-    cluster_df = test_df[["ProteinID", "cluster_count"]]
-    print(f"✓ Loaded cluster counts for {len(cluster_df)} proteins")
+    cluster_df = test_df[["ProteinID", "cluster#", "cluster_count"]]
+    print(f"✓ Loaded cluster info for {len(cluster_df)} proteins")
 
-    # Step 3: Merge and create visualization
+    # Step 3: Build cluster-level MAE table
     print("\n[3/3] Creating results and visualization...")
 
-    merged_df = pd.merge(
-        predictions_df,
-        cluster_df,
-        on='ProteinID',
-        how='inner'
-    )
+    merged_df = pd.merge(predictions_df, cluster_df, on='ProteinID', how='inner')
 
-    merged_df = merged_df[['ProteinID', 'Tm_Actual', 'MAE', 'cluster_count']]
+    # Compute mean MAE per cluster, then assign back to each protein row
+    cluster_mae = merged_df.groupby('cluster#')['MAE'].mean().rename('MAE')
+    merged_df = merged_df.drop(columns='MAE').merge(cluster_mae, on='cluster#')
+    merged_df = merged_df[['cluster#', 'MAE', 'ProteinID', 'cluster_count']]
+    merged_df['MAE'] = merged_df['MAE'].round(1)
+
     merged_df.to_csv(output_csv, index=False)
     print(f"✓ Saved analysis CSV to {output_csv}")
 
-    # Calculate correlation
-    r, p = stats.pearsonr(merged_df['MAE'], merged_df['cluster_count'])
+    # Use pre-computed metrics from test.json (full test set, authoritative)
+    rmse = expected['RMSE']
+    mae = expected['MAE']
+    r2 = expected['R2']
+    pcc = expected['PCC']
+    scc = expected['SCC']
+
+    # r, p = stats.pearsonr(merged_df['MAE'], merged_df['cluster_count'])
 
     # Create histogram plot
-    plt.figure(figsize=(10, 7))
-    ax = sns.histplot(
-        data=merged_df,
-        x='MAE',
-        y='cluster_count',
-        binwidth=2,
-        cmap='Blues',
-        cbar=True
-    )
-
+    plt.figure(figsize=(8, 7))
     plt.rcParams["axes.edgecolor"] = 'black'
     plt.grid(False)
-    plt.xlabel('MAE', fontweight='bold', fontsize=15)
+    plt.xlabel('MAE [°C]', fontweight='bold', fontsize=18)
     plt.ylim(0, 80)
     plt.xlim(0, 40)
-    plt.ylabel('Number of proteins in cluster', fontweight='bold', fontsize=15)
-    plt.tick_params(axis="x", direction="out", length=5, color='black')
-    plt.tick_params(axis="y", direction="out", length=5, color='black')
+    plt.ylabel('Number of proteins in cluster', fontweight='bold', fontsize=18)
+    plt.tick_params(axis="x", direction="out", length=6, color='black', labelsize=16)
+    plt.tick_params(axis="y", direction="out", length=6, color='black', labelsize=16)
 
-    from matplotlib.patches import Rectangle
+    sns.histplot(merged_df, x='MAE', y='cluster_count', binwidth=2)
+    # plt.title('MLP test', fontweight='bold', fontsize=15)
+
     transparent_green_box = Rectangle((0, 0), 5, 80, alpha=0.2, color='green')
-    ax.add_patch(transparent_green_box)
+    plt.gca().add_patch(transparent_green_box)
 
     transparent_red_box = Rectangle((5, 10), 35, 70, alpha=0.2, color='red')
-    ax.add_patch(transparent_red_box)
+    plt.gca().add_patch(transparent_red_box)
 
     transparent_blue_box = Rectangle((5, 0), 35, 10, alpha=0.2, color='blue')
-    ax.add_patch(transparent_blue_box)
+    plt.gca().add_patch(transparent_blue_box)
 
-    plt.title(f'MLP test', fontweight='bold', fontsize=15)
-    ax.text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16)
+    # plt.gca().text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=plt.gca().transAxes, fontweight='bold', fontsize=16)
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')
@@ -244,13 +261,21 @@ def main():
     print("\n" + "=" * 70)
     print("SUMMARY STATISTICS")
     print("=" * 70)
+    n_clusters = merged_df['cluster#'].nunique()
     print(f"Proteins analyzed:     {len(merged_df)}")
-    print(f"\nCluster count:         {merged_df['cluster_count'].mean():.2f} ± {merged_df['cluster_count'].std():.2f}")
+    print(f"Clusters analyzed:     {n_clusters}")
+    print(f"\nModel Performance (from test.json, full test set):")
+    print(f"  RMSE:                {rmse:.3f}")
+    print(f"  MAE:                 {mae:.3f}")
+    print(f"  R²:                  {r2:.3f}")
+    print(f"  PCC:                 {pcc:.3f}")
+    print(f"  SCC:                 {scc:.3f}")
+    print(f"\nCluster MAE:           {merged_df['MAE'].mean():.2f} ± {merged_df['MAE'].std():.2f}")
+    print(f"Cluster count:         {merged_df['cluster_count'].mean():.2f} ± {merged_df['cluster_count'].std():.2f}")
     print(f"Min cluster size:      {merged_df['cluster_count'].min()}")
     print(f"Max cluster size:      {merged_df['cluster_count'].max()}")
-    print(f"\nMAE:                   {merged_df['MAE'].mean():.2f} ± {merged_df['MAE'].std():.2f}")
-    print(f"Pearson r:             {r:.3f}")
-    print(f"p-value:               {p:.2g}")
+    # print(f"Pearson r:             {r:.3f}")
+    # print(f"p-value:               {p:.2g}")
     print("=" * 70 + "\n")
 
 

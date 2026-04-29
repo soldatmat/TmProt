@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """
 Analyze MAE (Mean Absolute Error) by Organism.
-Generates two plots: boxen plot and ridge/density plot by organism.
+Boxen plot showing MAE distribution across organisms.
 """
 
 import os
@@ -14,40 +14,22 @@ import seaborn as sns
 import joblib
 
 
-def extract_test_embeddings(
-    promelt_csv: str,
-    embeddings_csv: str,
-    project_root: Path
-) -> bool:
-    """Extract ESM2 embeddings for test set using extract_esm2_embeddings.py script."""
-    import subprocess
-
-    script_path = project_root / "src" / "scripts" / "extract_esm2_embeddings.py"
-
-    cmd = [
-        "python", str(script_path),
-        "-f", str(promelt_csv),
-        "-o", str(embeddings_csv.parent),
-        "--model_name", "esm2_t33_650M_UR50D",
-        "--repr_layer", "33",
-        "--split", "test"
-    ]
-
-    print("  Extracting ESM2 embeddings for test set (this may take a few minutes)...")
-
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(project_root)
-
-    try:
-        subprocess.run(cmd, check=True, cwd=str(project_root), env=env)
-        if os.path.exists(embeddings_csv):
-            return True
-        else:
-            print(f"  ✗ Embeddings not found at {embeddings_csv}")
-            return False
-    except subprocess.CalledProcessError as e:
-        print(f"  ✗ Embedding extraction failed: {e}")
-        return False
+ORGANISM_COLORS = {
+    'Arabidopsis thaliana': '#1f77b4',
+    'Bacillus subtilis': '#ff7f0e',
+    'Caenorhabditis elegans': '#2ca02c',
+    'Danio rerio': '#d62728',
+    'Drosophila melanogaster': '#9467bd',
+    'Escherichia coli': '#5dd65d',
+    'Geobacillus stearothermophilus': '#e377c2',
+    'Homo sapiens': '#7f7f7f',
+    'Mus musculus': '#bcbd22',
+    'Oleispira antarctica': '#17becf',
+    'Picrophilus torridus': '#ff9896',
+    'Saccharomyces cerevisiae': '#98df8a',
+    'Thermus thermophilus': '#c5b0d5',
+    'Toxoplasma gondii': '#c49c94'
+}
 
 
 def load_test_predictions(
@@ -63,14 +45,10 @@ def load_test_predictions(
     mlp = joblib.load(model_path)
     print(f"✓ Loaded model from {model_path}")
 
-    # Generate embeddings if they don't exist
-    if not os.path.exists(embeddings_csv):
-        print(f"⚠ Embeddings not found at {embeddings_csv}")
-        print("  Generating embeddings for test set...")
-        if not extract_test_embeddings(promelt_csv, embeddings_csv, project_root):
-            raise RuntimeError("Failed to extract test embeddings")
-
     # Load embeddings
+    if not os.path.exists(embeddings_csv):
+        raise FileNotFoundError(f"Embeddings not found: {embeddings_csv}")
+
     embeddings_df = pd.read_csv(embeddings_csv).dropna()
     print(f"✓ Loaded {len(embeddings_df)} test embeddings")
 
@@ -110,119 +88,6 @@ def load_test_predictions(
     return results_df
 
 
-def shorten_name(name):
-    """Convert full organism name to shortened format (e.g., 'T. thermophilus')."""
-    parts = name.split()
-    if len(parts) >= 2:
-        return f"{parts[0][0]}. {parts[1]}"
-    return name
-
-
-def create_boxen_plot(data_df, output_path):
-    """Create boxen plot of MAE by Organism."""
-    plt.figure(figsize=(14, 8))
-    ax = sns.boxenplot(
-        data=data_df,
-        x="MAE",
-        y="Organism",
-        hue="Organism",
-        palette="Set2",
-        legend=False
-    )
-
-    plt.xlabel('Mean Absolute Error [°C]', fontweight='bold', fontsize=14)
-    plt.ylabel('Organism', fontweight='bold', fontsize=14)
-    plt.title('MAE Distribution by Organism', fontweight='bold', fontsize=16)
-    plt.grid(True, alpha=0.3, axis='x')
-
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=200, bbox_inches='tight')
-    print(f"✓ Saved boxen plot to {output_path}")
-    plt.close()
-
-
-def create_ridge_plot(data_df, output_path):
-    """Create ridge/density plot of MAE by Organism using FacetGrid."""
-    # Define organism groupings
-    red_group = ['Thermus thermophilus', 'Picrophilus torridus', 'Geobacillus stearothermophilus']
-    grey_group = ['Mus musculus', 'Escherichia coli', 'Homo sapiens']
-    blue_group = [
-        'Bacillus subtilis', 'Saccharomyces cerevisiae', 'Drosophila melanogaster',
-        'Danio rerio', 'Arabidopsis thaliana', 'Caenorhabditis elegans', 'Oleispira antarctica'
-    ]
-    organism_order = red_group + grey_group + blue_group
-
-    # Filter data to only include organisms in our list
-    data_filtered = data_df[data_df['Organism'].isin(organism_order)].copy()
-
-    if len(data_filtered) == 0:
-        print("⚠ No organisms found in the expected list. Check organism names in test CSV.")
-        return
-
-    # Set up color mapping
-    vlag = sns.color_palette("vlag", n_colors=10)
-    red_shades = [vlag[-1], vlag[-2], vlag[-3]]
-    blue_shade = vlag[1]
-    grey_shade = "#D3D3D3"
-
-    org_color_map = {
-        org: (red_shades[i % 3] if org in red_group else
-              grey_shade if org in grey_group else blue_shade)
-        for i, org in enumerate(organism_order)
-    }
-    current_palette = [org_color_map[org] for org in organism_order]
-
-    # Prepare data
-    counts_map = data_filtered['Organism'].value_counts().to_dict()
-    data_filtered['Organism'] = pd.Categorical(
-        data_filtered['Organism'],
-        categories=organism_order,
-        ordered=True
-    )
-    data_sorted = data_filtered.sort_values('Organism')
-
-    # Create ridge plot
-    sns.set_theme(style="white", rc={"axes.facecolor": (0, 0, 0, 0)})
-
-    g = sns.FacetGrid(
-        data_sorted,
-        row="Organism",
-        hue="Organism",
-        aspect=15,
-        height=0.7,
-        palette=current_palette
-    )
-
-    # Map density plots
-    g.map(sns.kdeplot, "MAE", bw_adjust=1, fill=True, alpha=1, linewidth=1.5)
-    g.map(sns.kdeplot, "MAE", bw_adjust=1, color="white", lw=2)
-    g.map(plt.axhline, y=0, lw=1.5, clip_on=False, color='black', alpha=0.7)
-
-    # Format axes
-    for i, ax in enumerate(g.axes.flat):
-        ax.set_xlim(0, 25)
-        ax.set_xticks([0, 10, 20])
-        ax.set_ylim(0, None)
-        ax.grid(False)
-
-        org_full_name = organism_order[i]
-        full_label = f"{shorten_name(org_full_name)} (n = {counts_map.get(org_full_name, 0):,})"
-
-        ax.text(-0.02, 0.1, full_label, fontstyle='italic', fontsize=14,
-                color='black', ha='right', va='center', transform=ax.transAxes, clip_on=False)
-
-    g.set_titles("")
-    g.set(yticks=[], ylabel="")
-    g.despine(bottom=True, left=True)
-    g.fig.set_size_inches(15, len(organism_order) * 0.6)
-    g.fig.subplots_adjust(hspace=-0.4, top=1.0, bottom=0.15, left=0.45, right=0.98)
-
-    plt.xlabel('Mean Absolute Error [°C]', fontweight='normal', fontsize=16)
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"✓ Saved ridge plot to {output_path}")
-    plt.close()
-
-
 def main():
     """Main analysis workflow."""
     parser = argparse.ArgumentParser(
@@ -243,10 +108,9 @@ def main():
     promelt_csv = project_root / "data" / "promelt" / "raw" / "test_promelt_seq.csv"
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
     output_csv = project_root / "data" / "promelt" / "processed" / f"mae_organism_analysis_{args.run_name}.csv"
-    boxen_plot = project_root / "images" / f"mae_organism_boxen_{args.run_name}.png"
-    ridge_plot = project_root / "images" / f"mae_organism_ridge_{args.run_name}.png"
+    output_plot = project_root / "images" / args.run_name / "mae_organism_boxen.png"
 
-    os.makedirs(boxen_plot.parent, exist_ok=True)
+    os.makedirs(output_plot.parent, exist_ok=True)
 
     print("\n" + "=" * 70)
     print("MAE BY ORGANISM ANALYSIS")
@@ -276,8 +140,8 @@ def main():
     organism_df = test_df[["ProteinID", "Organism"]]
     print(f"✓ Loaded organism info for {len(organism_df)} proteins")
 
-    # Step 3: Merge and create visualizations
-    print("\n[3/3] Creating results and visualizations...")
+    # Step 3: Merge and create visualization
+    print("\n[3/3] Creating results and visualization...")
 
     merged_df = pd.merge(
         predictions_df,
@@ -290,13 +154,37 @@ def main():
     merged_df.to_csv(output_csv, index=False)
     print(f"✓ Saved analysis CSV to {output_csv}")
 
-    # Create boxen plot
-    print("\nGenerating boxen plot...")
-    create_boxen_plot(merged_df, str(boxen_plot))
+    # Create boxen plot with organism-specific colors
+    fig, ax = plt.subplots(figsize=(14, 10))
 
-    # Create ridge plot
-    print("\nGenerating ridge plot...")
-    create_ridge_plot(merged_df, str(ridge_plot))
+    sns.boxenplot(
+        data=merged_df,
+        x="MAE",
+        y="Organism",
+        palette=ORGANISM_COLORS,
+        legend=False,
+        ax=ax
+    )
+
+    ax.set_xlabel('MAE [°C]', fontsize=22, fontweight='bold', labelpad=10)
+    ax.set_ylabel('')
+    ax.grid(False)
+    plt.rcParams["axes.edgecolor"] = 'black'
+    ax.spines['top'].set_visible(True)
+    ax.spines['right'].set_visible(True)
+    ax.spines['left'].set_linewidth(1.5)
+    ax.spines['bottom'].set_linewidth(1.5)
+
+    ax.tick_params(axis='both', direction='out', length=6, width=1.5, labelsize=18)
+
+    # Make y-axis labels italic
+    for label in ax.get_yticklabels():
+        label.set_fontstyle('italic')
+
+    plt.tight_layout()
+    plt.savefig(output_plot, dpi=200, bbox_inches='tight')
+    print(f"✓ Saved boxen plot to {output_plot}")
+    plt.close()
 
     # Summary statistics
     print("\n" + "=" * 70)

@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
 import joblib
 from scipy import stats
 
@@ -130,7 +129,7 @@ def main():
     model_path = project_root / "models" / args.run_name / "mlp.joblib"
     promelt_csv = project_root / "data" / "promelt" / "raw" / "test_promelt_seq.csv"
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
-    output_plot = project_root / "images" / f"mae_protein_length_{args.run_name}.png"
+    output_plot = project_root / "images" / args.run_name / "mae_protein_length.png"
 
     os.makedirs(output_plot.parent, exist_ok=True)
 
@@ -178,30 +177,29 @@ def main():
     r, p = stats.pearsonr(merged_df['MAE'], merged_df['Length'])
 
     # Create scatter plot
-    fig, ax = plt.subplots(figsize=(12, 9))
+    fig, ax = plt.subplots(figsize=(10, 8))
 
-    plt.rcParams["axes.edgecolor"] = 'black'
-    plt.grid(False)
-
-    sns.scatterplot(
-        data=merged_df,
-        x='MAE',
-        y='Length',
-        marker='o',
-        ax=ax,
-        s=80,
+    ax.scatter(
+        merged_df['MAE'],
+        merged_df['Length'],
+        edgecolor='black',
         alpha=0.7,
-        edgecolor='black'
+        s=100
     )
 
-    ax.set_xlabel('MAE [°C]', fontweight='bold', fontsize=16)
-    ax.set_ylabel('Protein Length (aa)', fontweight='bold', fontsize=16)
-    ax.set_title('MAE vs Protein Length (Test Set)', fontweight='bold', fontsize=18)
+    ax.set_xlabel('MAE [°C]', fontsize=22, fontweight='bold', labelpad=10)
+    ax.set_ylabel('Protein Length', fontsize=22, fontweight='bold', labelpad=10)
+    ax.grid(False)
+    plt.rcParams["axes.edgecolor"] = 'black'
+    ax.spines['top'].set_visible(True)
+    ax.spines['right'].set_visible(True)
+    ax.spines['left'].set_linewidth(1.5)
+    ax.spines['bottom'].set_linewidth(1.5)
 
-    ax.tick_params(axis="x", direction="out", length=5, color='black', labelsize=13)
-    ax.tick_params(axis="y", direction="out", length=5, color='black', labelsize=13)
+    ax.tick_params(axis='both', direction='out', length=6, width=1.5, labelsize=18)
 
-    ax.text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=16)
+    ax.text(0.05, 0.95, f'r={r:.2f}, p={p:.2g}', transform=ax.transAxes, fontweight='bold', fontsize=18,
+            verticalalignment='top')
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')

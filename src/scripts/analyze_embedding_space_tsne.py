@@ -20,6 +20,9 @@ def load_test_embeddings(embeddings_csv: str) -> pd.DataFrame:
         raise FileNotFoundError(f"Embeddings not found: {embeddings_csv}")
 
     df = pd.read_csv(embeddings_csv).dropna()
+    embedding_cols = [c for c in df.columns if c.startswith('embedding_')]
+    if embedding_cols:
+        df = df.rename(columns={c: str(int(c.split('_')[1])) for c in embedding_cols})
     print(f"✓ Loaded {len(df)} test embeddings from {embeddings_csv}")
     return df
 
@@ -98,7 +101,7 @@ def main():
     model_path = project_root / "models" / args.run_name / "mlp.joblib"
     promelt_csv = project_root / "data" / "promelt" / "raw" / "test_promelt_seq.csv"
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
-    output_plot = project_root / "images" / f"tsne_embedding_space_{args.run_name}.png"
+    output_plot = project_root / "images" / args.run_name / "tsne_embedding_space.png"
 
     os.makedirs(output_plot.parent, exist_ok=True)
 
@@ -157,23 +160,26 @@ def main():
         x=X_tsne[:, 0],
         y=X_tsne[:, 1],
         c=mae_values,
-        marker='.',
-        alpha=1,
+        alpha=0.7,
         edgecolors='black',
-        s=50,
+        s=200,
         cmap='viridis'
     )
 
     cbar = plt.colorbar(scatter, ax=ax)
-    cbar.set_label('MAE [°C]', fontweight='bold', fontsize=18)
-    cbar.ax.tick_params(labelsize=14)
+    cbar.set_label('MAE [°C]', fontweight='bold', fontsize=22, labelpad=10)
+    cbar.ax.tick_params(labelsize=18)
 
-    ax.set_xlabel('t-SNE Dimension 1', fontweight='bold', fontsize=18)
-    ax.set_ylabel('t-SNE Dimension 2', fontweight='bold', fontsize=18)
-    ax.set_title('ESM2 Embedding Space: MAE Distribution', fontweight='bold', fontsize=20)
+    ax.set_xlabel('t-SNE 1', fontsize=22, fontweight='bold', labelpad=10)
+    ax.set_ylabel('t-SNE 2', fontsize=22, fontweight='bold', labelpad=10)
+    ax.grid(False)
+    plt.rcParams["axes.edgecolor"] = 'black'
+    ax.spines['top'].set_visible(True)
+    ax.spines['right'].set_visible(True)
+    ax.spines['left'].set_linewidth(1.5)
+    ax.spines['bottom'].set_linewidth(1.5)
 
-    ax.tick_params(axis="x", direction="out", length=5, color='black', labelsize=14)
-    ax.tick_params(axis="y", direction="out", length=5, color='black', labelsize=14)
+    ax.tick_params(axis='both', direction='out', length=6, width=1.5, labelsize=18)
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')
