@@ -225,7 +225,9 @@ def main():
     pcc = expected['PCC']
     scc = expected['SCC']
 
-    # r, p = stats.pearsonr(merged_df['MAE'], merged_df['cluster_count'])
+    # Calculate correlation based on unique clusters
+    unique_clusters = merged_df.drop_duplicates('cluster#')
+    r, p = stats.pearsonr(unique_clusters['MAE'], unique_clusters['cluster_count'])
 
     # Create histogram plot
     plt.figure(figsize=(8, 7))
@@ -250,7 +252,7 @@ def main():
     transparent_blue_box = Rectangle((5, 0), 35, 10, alpha=0.2, color='blue')
     plt.gca().add_patch(transparent_blue_box)
 
-    # plt.gca().text(0.05, 0.85, f'r={r:.2f}, p={p:.2g}', transform=plt.gca().transAxes, fontweight='bold', fontsize=16)
+    plt.gca().text(0.05, 0.95, f'r={r:.2f}, p={p:.2g}', transform=plt.gca().transAxes, fontweight='bold', fontsize=18, verticalalignment='top')
 
     plt.tight_layout()
     plt.savefig(output_plot, dpi=200, bbox_inches='tight')
@@ -274,8 +276,8 @@ def main():
     print(f"Cluster count:         {merged_df['cluster_count'].mean():.2f} ± {merged_df['cluster_count'].std():.2f}")
     print(f"Min cluster size:      {merged_df['cluster_count'].min()}")
     print(f"Max cluster size:      {merged_df['cluster_count'].max()}")
-    # print(f"Pearson r:             {r:.3f}")
-    # print(f"p-value:               {p:.2g}")
+    print(f"Pearson r:             {r:.3f}")
+    print(f"p-value:               {p:.2g}")
     print("=" * 70 + "\n")
 
 
