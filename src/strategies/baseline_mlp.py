@@ -204,21 +204,27 @@ class BaselineMLPStrategy:
 
         try:
             promelt_dir = os.path.join(self.config.data_dir, 'promelt')
+            promelt_raw_dir = os.path.join(promelt_dir, 'raw')
             promelt_processed_dir = os.path.join(promelt_dir, 'processed')
 
-            clusters_csv = os.path.join(promelt_processed_dir, 'meltome_protherm_clusters.csv')
+            train_raw_csv = os.path.join(promelt_raw_dir, 'train_promelt_seq.csv')
+            test_raw_csv = os.path.join(promelt_raw_dir, 'test_promelt_seq.csv')
             train_esm2_csv = os.path.join(promelt_processed_dir, 'dataset_esm2_train.csv')
             test_esm2_csv = os.path.join(promelt_processed_dir, 'dataset_esm2_test.csv')
 
-            for split, split_csv in [('train', train_esm2_csv), ('test', test_esm2_csv)]:
+            os.makedirs(promelt_processed_dir, exist_ok=True)
+
+            for raw_csv, split_csv, split in [
+                (train_raw_csv, train_esm2_csv, 'train'),
+                (test_raw_csv, test_esm2_csv, 'test'),
+            ]:
                 if not os.path.exists(split_csv):
                     print(f"[Baseline MLP] Extracting ESM2 embeddings for ProMelt '{split}' split...")
-                    if not self.extract_embeddings(clusters_csv, split_csv, split=split):
+                    if not self.extract_embeddings(raw_csv, split_csv):
                         return False
 
-            clusters_df = pd.read_csv(clusters_csv)[["ProteinID", "Tm", "stage"]]
-            train = clusters_df[clusters_df["stage"] == "train"][["ProteinID", "Tm"]]
-            test = clusters_df[clusters_df["stage"] == "test"][["ProteinID", "Tm"]]
+            train = pd.read_csv(train_raw_csv)[["ProteinID", "Tm"]]
+            test = pd.read_csv(test_raw_csv)[["ProteinID", "Tm"]]
 
             embeddings_train = self.load_embeddings_df(train_esm2_csv).dropna()
             embeddings_test = self.load_embeddings_df(test_esm2_csv).dropna()

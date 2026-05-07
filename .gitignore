@@ -1,8 +1,9 @@
 # --- data (DVC-managed) ---
 /data/*
+/data/pdb_structures
+
 !/data/**/.gitkeep
 !/data/**/*.dvc
-
 # --- model outputs: ignore everything, whitelist only the 3 strategy paths ---
 /models/*
 !/models/strategy_results.json
@@ -48,3 +49,6 @@
 /venv/
 /.venv/
 /notebooks/
+
+.claude
+CLAUDE.md

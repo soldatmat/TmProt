@@ -1,71 +1,148 @@
-# tmprot-predictor
+# TmProt Predictor
 
-## Running Prediction Strategies
+Protein melting temperature (Tm) prediction using protein language models. Given a protein sequence (and optionally its 3D structure), the models predict how thermally stable it is.
 
-### Run all three strategies (Baseline MLP, ESM2-LoRA, ESM3-MLP):
+Three prediction strategies are available:
+
+| Strategy | Model | Notes |
+|----------|-------|-------|
+| **Baseline MLP** | ESM2 (650M) + MLP | Fastest to run |
+| **ESM2-LoRA** | ESM2 fine-tuned with LoRA | Best sequence-only accuracy |
+| **ESM3-MLP** | ESM3 (98B) + MLP | Requires free API token |
+
+---
+
+## Getting Started
+
+### 1. Clone and set up environment
+
+```bash
+git clone <repository-url>
+cd TmProt
+
+conda env create -f environment.yaml
+conda activate tmprot
+```
+
+### 2. Download the data
+
+Data is hosted on Zenodo. Run the setup script to download it:
+
+```bash
+# Download everything (recommended for first run)
+python scripts/setup_data.py
+
+# Or download only specific datasets
+python scripts/setup_data.py --datasets brenda fireprot ered_wt ered_asr cas hld
+```
+
+Data will be placed in `data/` automatically.
+
+> **Zenodo record:** https://zenodo.org/records/20067528
+
+### 3. Configure API keys (`.env`)
+
+Copy the example file:
+
+```bash
+cp .env.example .env
+```
+
+- **Running Baseline MLP or ESM2-LoRA?** No changes needed — leave `.env` as is.
+- **Running ESM3-MLP?** Add your ESM3 API token (free, see [ESM3 Setup](#esm3-mlp-setup) below).
+- **Want experiment tracking?** Fill in the DagsHub credentials for MLflow logging.
+
+---
+
+## Running the Models
+
+### Run all three strategies
+
 ```bash
 python src/scripts/run_strategies.py --strategies all
 ```
 
-### Run individual strategies:
+### Run a single strategy
+
 ```bash
-# Strategy 1: Baseline MLP (ESM2 + MLP)
+# Baseline MLP — ESM2 embeddings + sklearn MLP
 python src/scripts/run_strategies.py --strategies baseline_mlp
 
-# Strategy 2: ESM2-LoRA (Fine-tune ESM2 with LoRA)
+# ESM2-LoRA — fine-tuned ESM2 with LoRA adapters
 python src/scripts/run_strategies.py --strategies esm2_lora
 
-# Strategy 3: ESM3-MLP (ESM3 + MLP)
+# ESM3-MLP — ESM3 embeddings + sklearn MLP (requires API token, see below)
 python src/scripts/run_strategies.py --strategies esm3_mlp
 ```
 
-### Run multiple specific strategies:
+Results are saved to `models/{strategy_name}/` — one CSV and JSON per evaluation dataset.
+
+### Optional: Enable MLflow experiment tracking
+
 ```bash
-python src/scripts/run_strategies.py --strategies baseline_mlp esm3_mlp
+python src/scripts/run_strategies.py --strategies all --mlflow
+# Requires DagsHub credentials in .env
 ```
 
-### Advanced Options:
-- `--run_name NAME`: Override the output directory name (e.g., `--run_name test_v2`).
-- `--mlflow`: Enable MLflow logging to DagsHub (requires `.env` file).
+---
 
-## DVC Pipeline
+## ESM3-MLP Setup
 
-Extract ESM2 embeddings for ProMelt splits via DVC:
+ESM3-MLP needs a free API token from EvolutionaryScale to generate protein embeddings.
+
+**1. Get a token** — visit https://forge.evolutionaryscale.ai/apikeys, sign up, and copy your token.
+
+**2. Add it to `.env`:**
+
 ```bash
-dvc repro extract_esm2_promelt@train
-dvc repro extract_esm2_promelt@val
-dvc repro extract_esm2_promelt@test
+ESM3_API_TOKEN=your_token_here
 ```
 
-## Extract ESM2 Embeddings for Evaluation Datasets
+**3. Run** — embeddings are generated automatically on first run:
 
-Extract individually:
-
-Or individually:
 ```bash
-# FireProt
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/fireprot/raw/FIREPROT.csv -o data/evaluation_sets/fireprot/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
-
-# ERED_ASR
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/ered_asr/raw/ERED_ASR.csv -o data/evaluation_sets/ered_asr/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
-
-# ERED_WT
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/ered_wt/raw/ERED_WT.csv -o data/evaluation_sets/ered_wt/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
-
-# CAS
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/cas/raw/CAS.csv -o data/evaluation_sets/cas/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
-
-# HLD
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/hld/raw/HLD.csv -o data/evaluation_sets/hld/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
-
-# BRENDA
-python src/scripts/extract_esm2_embeddings.py -f data/evaluation_sets/brenda/raw/BRENDA.csv -o data/evaluation_sets/brenda/processed --model_name esm2_t33_650M_UR50D --repr_layer 33
+python src/scripts/run_strategies.py --strategies esm3_mlp
 ```
 
-## Environment Setup
+**Optional: Provide PDB structures for better accuracy**
 
-The project uses Conda for environment management:
+If you have PDB structure files for the proteins, place them in `data/pdb_structures/{ProteinID}.pdb`. The pipeline picks them up automatically and uses structure information to improve embedding quality.
+
+---
+
+## Visualizing Results
+
+After running one or more strategies, generate comparison plots:
+
 ```bash
-conda env create -f environment.yaml
-conda activate tmprot
+python src/eval/ranking.py
 ```
+
+Saves ROC curves, enrichment plots, and scatter plots to `images/`.
+
+---
+
+## Project Structure
+
+```
+src/
+  strategies/     # Three prediction strategies (baseline_mlp, esm2_lora, esm3_mlp)
+  scripts/        # Entry points: run_strategies.py, extract_esm2_embeddings.py
+  eval/           # Metrics, plotting, ranking
+  data/           # Data loading and tokenization
+  models/         # LoRA model loading
+  training/       # ESM2-LoRA trainer
+
+data/
+  promelt/        # ProMelt training and test sets
+  evaluation_sets/  # 6 independent evaluation datasets
+  pdb_structures/ # Optional PDB files for ESM3-MLP
+
+models/           # Output: saved models, predictions, metrics
+images/           # Output: scatter plots, ROC curves, enrichment plots
+```
+
+## Advanced
+
+- `--run_name NAME` — save outputs to a custom directory: `models/{NAME}/`
+- `--mlflow` — log params, metrics, and model artifacts to DagsHub

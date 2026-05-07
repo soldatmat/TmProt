@@ -1,15 +1,25 @@
 import os
+import sys
 import ast
 import traceback
+from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.neural_network import MLPRegressor
+from dotenv import load_dotenv
 
 from src.eval.metrics import get_metrics
 from src.eval.visualization import plot_model_scatter
 from src.eval.io import save_metrics_to_json, write_results
 from src.strategies.config import StrategyConfig
+
+# Try to import ESM3 embedding extractor
+try:
+    from src.scripts.extract_esm3_embeddings import ESM3EmbeddingExtractor
+    ESM3_AVAILABLE = True
+except ImportError:
+    ESM3_AVAILABLE = False
 
 
 class ESM3MLPStrategy:
@@ -21,8 +31,14 @@ class ESM3MLPStrategy:
         self.output_dir = os.path.join(config.base_output_dir, run_name)
         self.img_dir = os.path.join(config.base_output_dir, "../images", run_name)
         self.metrics: dict = {}
+        self.esm3_token = None
+        self.esm3_extractor = None
+        self.pdb_dir = None
         os.makedirs(self.output_dir, exist_ok=True)
         os.makedirs(self.img_dir, exist_ok=True)
+
+        # Initialize ESM3 if available
+        self._init_esm3()
 
     def load_embeddings_df(self, esm_path: str, name: str = "Dataset") -> pd.DataFrame:
         """Load embeddings from parquet or CSV."""
@@ -58,6 +74,74 @@ class ESM3MLPStrategy:
             print(f"Loaded {name} embeddings from csv")
 
         return embeddings_df
+
+    def _init_esm3(self):
+        """Initialize ESM3 embedding extractor if available."""
+        if not ESM3_AVAILABLE:
+            return
+
+        load_dotenv()
+        self.esm3_token = os.getenv("ESM3_API_TOKEN")
+
+        # Check for PDB directory
+        pdb_dir = Path(__file__).parent.parent.parent / "data" / "pdb_structures"
+        if pdb_dir.exists() and any(pdb_dir.glob("*.pdb")):
+            self.pdb_dir = str(pdb_dir)
+
+        if self.esm3_token:
+            try:
+                self.esm3_extractor = ESM3EmbeddingExtractor(token=self.esm3_token)
+                print(f"[ESM3-MLP] ✓ ESM3 extractor initialized")
+                if self.pdb_dir:
+                    print(f"[ESM3-MLP] ✓ PDB directory found: {self.pdb_dir}")
+            except Exception as e:
+                print(f"[ESM3-MLP] ⚠ Could not initialize ESM3 extractor: {e}")
+                self.esm3_extractor = None
+
+    def _generate_embeddings_if_missing(self, csv_path: str, output_path: str, dataset_name: str) -> bool:
+        """
+        Check if embeddings exist. If not and ESM3 is available, generate them.
+
+        Args:
+            csv_path: Path to input CSV with sequences
+            output_path: Path to save embeddings
+            dataset_name: Name for logging
+
+        Returns:
+            True if embeddings exist or were generated, False otherwise
+        """
+        # Check if embeddings already exist
+        if os.path.exists(output_path):
+            print(f"[ESM3-MLP] ✓ {dataset_name} embeddings already exist: {output_path}")
+            return True
+
+        # Try to generate if ESM3 is available
+        if self.esm3_extractor is None:
+            print(f"[ESM3-MLP] ⚠ {dataset_name} embeddings not found and ESM3 not available")
+            print(f"[ESM3-MLP] To generate embeddings:")
+            print(f"[ESM3-MLP]   1. Get token: https://forge.evolutionaryscale.ai/apikeys")
+            print(f"[ESM3-MLP]   2. Add to .env: ESM3_API_TOKEN=your_token")
+            print(f"[ESM3-MLP]   3. Run: python src/scripts/extract_esm3_embeddings.py \\")
+            print(f"[ESM3-MLP]        -f {csv_path} \\")
+            print(f"[ESM3-MLP]        -o {os.path.dirname(output_path)}")
+            return False
+
+        print(f"[ESM3-MLP] → Generating {dataset_name} embeddings via ESM3...")
+        try:
+            result_df = self.esm3_extractor.extract_from_csv(
+                csv_path=csv_path,
+                pdb_dir=self.pdb_dir,
+                output_path=output_path
+            )
+            if len(result_df) > 0:
+                print(f"[ESM3-MLP] ✓ Generated embeddings for {len(result_df)} proteins")
+                return True
+            else:
+                print(f"[ESM3-MLP] ✗ Failed to generate embeddings")
+                return False
+        except Exception as e:
+            print(f"[ESM3-MLP] ✗ Error generating embeddings: {e}")
+            return False
 
     def train_mlp(self, X_train, y_train, X_test, y_test) -> MLPRegressor:
         """Train MLP on training set."""
@@ -125,6 +209,16 @@ class ESM3MLPStrategy:
             test = pd.read_csv(os.path.join(promelt_raw_dir, 'test_promelt_seq.csv'))[["ProteinID", "Tm"]]
 
             promelt_esm3_path = os.path.join(promelt_processed_dir, 'meltome_esm3.csv')
+
+            # Generate ProMelt embeddings if missing
+            promelt_raw_csv = os.path.join(promelt_raw_dir, 'train_promelt_seq.csv')
+            if os.path.exists(promelt_raw_csv):
+                self._generate_embeddings_if_missing(
+                    csv_path=promelt_raw_csv,
+                    output_path=promelt_esm3_path,
+                    dataset_name="ProMelt"
+                )
+
             embeddings = self.load_embeddings_df(promelt_esm3_path, "ProMelt ESM3").dropna()
 
             promelt_train_df = pd.merge(train, embeddings, on="ProteinID")
@@ -155,6 +249,15 @@ class ESM3MLPStrategy:
 
             for name, csv_path, esm_path in ind_datasets:
                 try:
+                    # Generate embeddings if missing
+                    if not self._generate_embeddings_if_missing(
+                        csv_path=csv_path,
+                        output_path=esm_path,
+                        dataset_name=name
+                    ):
+                        print(f"[ESM3-MLP] ⚠ Could not generate embeddings for {name}, skipping")
+                        continue
+
                     labels_df = pd.read_csv(csv_path)[["ProteinID", "Tm"]]
                     embeddings_df = self.load_embeddings_df(esm_path, name)
                     df_eval = pd.merge(labels_df, embeddings_df, on="ProteinID")
