@@ -15,12 +15,13 @@
 !/models/rank_1/alpha_1/
 /models/rank_1/alpha_1/*
 !/models/rank_1/alpha_1/best_model/
-/models/*/*.json
+
 # skip large binary files inside whitelisted model dirs
-*.bin
-*.safetensors
 *.pt
 *.csv
+
+# skip training artifacts (but keep adapter weights)
+training_args.bin
 # --- HPO outputs (keep study results) ---
 /hyperparameter_optimization_results/*
 !/hyperparameter_optimization_results/esm2_lora_hpo/

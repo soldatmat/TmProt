@@ -7,7 +7,7 @@ import pandas as pd
 from transformers import Trainer, DefaultDataCollator
 
 from src.strategies.config import StrategyConfig
-from src.utils.helpers import load_config, get_save_dirs
+from src.utils.helpers import load_config
 from src.training.configs import ESMTrainerConfig
 from src.models.lora import load_model
 from src.eval.metrics import compute_metrics, get_metrics
@@ -27,8 +27,8 @@ class ESM2LoRAStrategy:
         os.makedirs(self.output_dir, exist_ok=True)
         
     def get_best_model_dir(self, cfg) -> str:
-        save_dir, _, _ = get_save_dirs(cfg)
-        return save_dir
+        # Load adapters directly from output_dir (not nested subdirs)
+        return self.output_dir
 
     def evaluate(self):
         config_path = str(Path(__file__).parent.parent.parent / "conf/training/esm_lora.yaml")

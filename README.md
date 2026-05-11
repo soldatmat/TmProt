@@ -20,11 +20,28 @@ Three prediction strategies are available:
   <img src="assets/scheme.jpg" alt="TmProt Workflow: Three Prediction Strategies" width="900"/>
 </p>
 
+**Figure 1: TmProt development workflow.** The training dataset, ProMelt (comprising 45,441 proteins), was assembled by merging and length-filtering two proteomics-based sources: Meltome Atlas (n=41,916) and ProThermDB (n=3,525). The resulting dataset was split at 25% maximum sequence identity into training, validation, and test subsets. Three modeling strategies of increasing complexity were evaluated: 
+- **Baseline MLP** uses frozen ESM-2 embeddings as input features to an MLP regressor with two hidden layers of 64 and 32 neurons, respectively
+- **ESM2-LoRA** applies Low-Rank Adaptation (LoRA) fine-tuning directly to ESM-2 transformer blocks for end-to-end thermostability regression, where ΔW denotes the trainable low-rank weight updates while the original ESM-2 weights remain frozen
+- **ESM3-MLP** generates structural embeddings from ESM-3 using protein structures retrieved from AlphaFoldDB as input to an MLP regressor with the same architecture as Baseline MLP
+
+The currently deployed version of TmProt 1.0 is based on the ESM2-LoRA strategy.
+
+---
+
+## Web Server
+
+The **TmProt web server** is available at: **https://loschmidt.chemi.muni.cz/tmprot**
+
+Use the web interface for quick predictions without setting up the local environment.
+
 ---
 
 ## Getting Started
 
 ### 1. Clone and set up environment
+
+**Option A: Conda (recommended for development)**
 
 ```bash
 git clone <repository-url>
@@ -32,6 +49,18 @@ cd TmProt
 
 conda env create -f environment.yaml
 conda activate tmprot
+```
+
+**Option B: Pip (for package installation)**
+
+```bash
+git clone <repository-url>
+cd TmProt
+
+python -m venv venv
+source venv/bin/activate
+
+pip install -e .
 ```
 
 ### 2. Download the data
