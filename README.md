@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/TmProt_logo.png" alt="TmProt Logo" width="300"/>
+</p>
+
 # TmProt Predictor
 
 Protein melting temperature (Tm) prediction using protein language models. Given a protein sequence (and optionally its 3D structure), the models predict how thermally stable it is.
@@ -9,6 +13,12 @@ Three prediction strategies are available:
 | **Baseline MLP** | ESM2 (650M) + MLP | Fastest to run |
 | **ESM2-LoRA** | ESM2 fine-tuned with LoRA | Best sequence-only accuracy |
 | **ESM3-MLP** | ESM3 (98B) + MLP | Requires free API token |
+
+## Workflow
+
+<p align="center">
+  <img src="assets/scheme.jpg" alt="TmProt Workflow: Three Prediction Strategies" width="900"/>
+</p>
 
 ---
 

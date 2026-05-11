@@ -19,6 +19,7 @@ dependencies = [
     "seaborn",
     "biopython",
     "fair-esm",
+    "esm",
     "mlflow",
     "dagshub",
     "optuna",

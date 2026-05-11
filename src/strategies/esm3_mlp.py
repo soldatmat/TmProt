@@ -1,6 +1,7 @@
 import os
 import sys
 import ast
+import json
 import traceback
 from pathlib import Path
 
@@ -71,7 +72,17 @@ class ESM3MLPStrategy:
                 print(f"Loaded {name} embeddings from parquet (no 'embedding' column to expand)")
         else:
             embeddings_df = pd.read_csv(esm_path)
-            print(f"Loaded {name} embeddings from csv")
+            if 'embedding' in embeddings_df.columns:
+                embeddings_df['embedding'] = embeddings_df['embedding'].apply(
+                    lambda x: json.loads(x) if isinstance(x, str) else x
+                )
+                embedding_df = pd.DataFrame(embeddings_df['embedding'].tolist())
+                embeddings_df = pd.concat(
+                    [embeddings_df[['ProteinID']].reset_index(drop=True), embedding_df], axis=1
+                )
+                print(f"Loaded {name} embeddings from csv with {embedding_df.shape[1]} dimensions")
+            else:
+                print(f"Loaded {name} embeddings from csv")
 
         return embeddings_df
 

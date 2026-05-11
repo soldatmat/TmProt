@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-04-22T09:00:39.658074",
+  "timestamp": "2026-05-11T10:52:50.322557",
   "strategies": {
-    "esm2_lora": true
+    "esm3_mlp": true
   },
   "strategies_run": [
-    "esm2_lora"
+    "esm3_mlp"
   ]
 }

@@ -23,6 +23,7 @@ Requirements:
 
 import os
 import sys
+import json
 import argparse
 import pandas as pd
 import numpy as np
@@ -145,7 +146,9 @@ class ESM3EmbeddingExtractor:
             else:
                 raise ValueError("No mean embedding returned from model")
 
-            return embedding.detach().cpu().numpy()
+            embedding_np = embedding.detach().cpu().numpy()
+            # Convert to float32 to avoid serialization issues
+            return embedding_np.astype(np.float32)
 
         except Exception as e:
             print(f"[ESM3] Error during embedding generation: {e}")
@@ -156,7 +159,8 @@ class ESM3EmbeddingExtractor:
         csv_path: str,
         pdb_dir: str = None,
         output_path: str = None,
-        batch_size: int = 1
+        batch_size: int = 1,
+        save_interval: int = 10
     ) -> pd.DataFrame:
         """
         Extract embeddings from CSV file with sequences.
@@ -166,6 +170,7 @@ class ESM3EmbeddingExtractor:
             pdb_dir: Optional directory with PDB files (named {ProteinID}.pdb)
             output_path: Optional path to save CSV with embeddings
             batch_size: Batch size (note: ESM3 API doesn't support true batching, so keep=1)
+            save_interval: Save progress every N embeddings
 
         Returns:
             DataFrame with ProteinID and embedding columns
@@ -204,12 +209,13 @@ class ESM3EmbeddingExtractor:
 
                 embeddings_list.append({
                     "ProteinID": protein_id,
-                    "embedding": embedding
+                    "embedding": embedding.tolist() if hasattr(embedding, 'tolist') else embedding
                 })
 
             except Exception as e:
                 print(f"[ESM3] Failed for {protein_id}: {e}")
                 failed.append(protein_id)
+                continue
 
         # Create output dataframe
         if not embeddings_list:
@@ -225,6 +231,11 @@ class ESM3EmbeddingExtractor:
         # Save if output path provided
         if output_path:
             os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            # Convert embeddings to JSON strings for CSV serialization
+            if 'embedding' in result_df.columns:
+                result_df['embedding'] = result_df['embedding'].apply(
+                    lambda x: json.dumps(x.tolist() if isinstance(x, np.ndarray) else x)
+                )
             result_df.to_csv(output_path, index=False)
             print(f"[ESM3] Saved embeddings to {output_path}")
 

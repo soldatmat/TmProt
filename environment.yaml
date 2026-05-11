@@ -31,4 +31,5 @@ dependencies:
       - dagshub
       - biopython
       - fair-esm
+      - esm
       - omegaconf>=2.3
