@@ -1,7 +1,7 @@
 # --- data (DVC-managed) ---
 /data/*
 /data/pdb_structures
-
+/tmp_trainer
 !/data/**/.gitkeep
 !/data/**/*.dvc
 # --- model outputs: ignore everything, whitelist only the 3 strategy paths ---
@@ -9,18 +9,18 @@
 !/models/strategy_results.json
 !/models/baseline_mlp/
 !/models/esm3_mlp/
+!/models/esm2_lora/
 !/models/rank_1/
 /models/rank_1/*
 !/models/rank_1/alpha_1/
 /models/rank_1/alpha_1/*
 !/models/rank_1/alpha_1/best_model/
-
+/models/*/*.json
 # skip large binary files inside whitelisted model dirs
 *.bin
 *.safetensors
 *.pt
-*.joblib
-
+*.csv
 # --- HPO outputs (keep study results) ---
 /hyperparameter_optimization_results/*
 !/hyperparameter_optimization_results/esm2_lora_hpo/

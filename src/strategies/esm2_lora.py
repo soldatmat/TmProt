@@ -2,7 +2,18 @@ import os
 import subprocess
 from pathlib import Path
 
+import torch
+import pandas as pd
+from transformers import Trainer, DefaultDataCollator
+
 from src.strategies.config import StrategyConfig
+from src.utils.helpers import load_config, get_save_dirs
+from src.training.configs import ESMTrainerConfig
+from src.models.lora import load_model
+from src.eval.metrics import compute_metrics, get_metrics
+from src.eval.io import save_metrics_to_json
+from src.data.loading import load_filtered_dataset
+from src.data.tokenization import create_dataset
 
 
 class ESM2LoRAStrategy:
@@ -16,22 +27,10 @@ class ESM2LoRAStrategy:
         os.makedirs(self.output_dir, exist_ok=True)
         
     def get_best_model_dir(self, cfg) -> str:
-        from src.utils.helpers import get_save_dirs
         save_dir, _, _ = get_save_dirs(cfg)
         return save_dir
 
     def evaluate(self):
-        from src.utils.helpers import load_config
-        from src.training.configs import ESMTrainerConfig
-        from src.models.lora import load_model
-        from src.eval.metrics import compute_metrics, get_metrics
-        from src.eval.io import save_metrics_to_json
-        from src.data.loading import load_filtered_dataset
-        from src.data.tokenization import create_dataset
-        from transformers import Trainer, DefaultDataCollator
-        import torch
-        import pandas as pd
-
         config_path = str(Path(__file__).parent.parent.parent / "conf/training/esm_lora.yaml")
         overrides = [f"output_dir_base={self.output_dir}"]
         cfg = load_config(ESMTrainerConfig, config_path, overrides)

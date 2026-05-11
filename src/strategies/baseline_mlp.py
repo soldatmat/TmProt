@@ -7,6 +7,11 @@ import joblib
 import pandas as pd
 from sklearn.neural_network import MLPRegressor
 
+import mlflow
+import mlflow.sklearn
+import dagshub
+from mlflow.models import infer_signature
+
 from src.eval.metrics import get_metrics
 from src.eval.visualization import plot_model_scatter
 from src.eval.io import save_metrics_to_json, write_results
@@ -126,12 +131,6 @@ class BaselineMLPStrategy:
         promelt_train_df: pd.DataFrame,
         promelt_test_df: pd.DataFrame,
     ) -> None:
-        import subprocess as _sp
-        import mlflow
-        import mlflow.sklearn
-        import dagshub
-        from mlflow.models import infer_signature
-
         mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
         dagshub.init(
             repo_owner=os.environ["DAGSHUB_REPO_OWNER"],
@@ -173,9 +172,9 @@ class BaselineMLPStrategy:
 
             env_path = os.path.join(self.output_dir, "pip_freeze.txt")
             try:
-                pip_output = _sp.check_output(["pip", "freeze"], text=True)
+                pip_output = subprocess.check_output(["pip", "freeze"], text=True)
             except Exception:
-                pip_output = _sp.check_output(["pip3", "freeze"], text=True)
+                pip_output = subprocess.check_output(["pip3", "freeze"], text=True)
             with open(env_path, "w") as f:
                 f.write(pip_output)
             mlflow.log_artifact(env_path, artifact_path="environment")
