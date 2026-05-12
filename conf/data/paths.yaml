@@ -2,11 +2,8 @@
 promelt:
   root: "../data/promelt"
   train: "../data/promelt/train_promelt_seq.csv"
-  train_filter: "../data/promelt/train_promelt_seq_filter.csv"
   val: "../data/promelt/val_promelt_seq.csv"
-  val_filter: "../data/promelt/val_promelt_seq_filter.csv"
   test: "../data/promelt/test_promelt_seq.csv"
-  test_filter: "../data/promelt/test_promelt_seq_filter.csv"
   esm3_embeddings: "../data/promelt/esm3_embeddings.parquet"
 
 eval_sets:

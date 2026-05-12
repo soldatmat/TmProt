@@ -185,3 +185,9 @@ images/           # Output: scatter plots, ROC curves, enrichment plots
 
 - `--run_name NAME` — save outputs to a custom directory: `models/{NAME}/`
 - `--mlflow` — log params, metrics, and model artifacts to DagsHub
+
+## Citation
+
+If you use TmProt in your research, please cite:
+
+[**TmProt: Protein melting temperature prediction using protein language models**](https://doi.org/10.64898/2026.05.07.723192)
