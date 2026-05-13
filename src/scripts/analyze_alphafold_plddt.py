@@ -224,7 +224,7 @@ def main():
     model_path = project_root / "models" / args.run_name / "mlp.joblib"
     promelt_csv = project_root / "data" / "promelt" / "raw" / "test_promelt_seq.csv"
     embeddings_csv = project_root / "data" / "promelt" / "processed" / "dataset_esm2_test.csv"
-    pdb_dir = project_root / "data" / "alphafold_structures"
+    pdb_dir = project_root / "data" / "pdb_structures"
     output_csv = project_root / "data" / "promelt" / "processed" / f"plddt_mae_analysis_{args.run_name}.csv"
     output_plot = project_root / "images" / args.run_name / "plddt_mae_scatter.png"
 

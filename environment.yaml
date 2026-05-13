@@ -22,14 +22,14 @@ dependencies:
       - transformers==4.47.1
       - accelerate==1.1.1
       - datasets>=2.18.0
-      - pyarrow>=14.0.1
       - peft==0.13.2
-      - wandb
       - optuna
       - nvitop
       - mlflow
       - dagshub
       - biopython
-      - fair-esm
+      - joblib
+      - tqdm
+      - python-dotenv
       - esm
       - omegaconf>=2.3

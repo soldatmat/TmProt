@@ -50,6 +50,7 @@ training_args.bin
 /venv/
 /.venv/
 /notebooks/
+*.egg-info/
 
 .claude
 CLAUDE.md

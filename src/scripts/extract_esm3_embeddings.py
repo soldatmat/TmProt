@@ -21,6 +21,8 @@ Requirements:
   - Set via: --token YOUR_TOKEN or ESM3_API_TOKEN env var
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import json
@@ -39,7 +41,7 @@ try:
     from esm.utils.structure.protein_chain import ProteinChain
     ESM3_AVAILABLE = True
 except ImportError as e:
-    print(f"Error: ESM3 SDK not available. Install with: pip install esm-sdk")
+    print(f"Error: ESM3 SDK not available. Install with: pip install esm")
     print(f"Details: {e}")
     ESM3_AVAILABLE = False
 

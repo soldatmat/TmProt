@@ -44,7 +44,7 @@ Use the web interface for quick predictions without setting up the local environ
 **Option A: Conda (recommended for development)**
 
 ```bash
-git clone <repository-url>
+git clone git@github.com:loschmidt/TmProt.git
 cd TmProt
 
 conda env create -f environment.yaml
@@ -54,7 +54,7 @@ conda activate tmprot
 **Option B: Pip (for package installation)**
 
 ```bash
-git clone <repository-url>
+git clone git@github.com:loschmidt/TmProt.git
 cd TmProt
 
 python -m venv venv

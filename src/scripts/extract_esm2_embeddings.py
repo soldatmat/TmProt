@@ -16,11 +16,7 @@ import pandas as pd
 import argparse
 import warnings
 
-try:
-    from esm import pretrained, FastaBatchedDataset, MSATransformer
-    ESM_AVAILABLE = True
-except ImportError:
-    ESM_AVAILABLE = False
+from transformers import AutoTokenizer, AutoModel
 
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
@@ -97,64 +93,79 @@ def extract_embeddings(
         truncation_seq_length: Max sequence length
         nogpu: Don't use GPU
     """
-    if not ESM_AVAILABLE:
-        print("Error: 'esm' package not found. Install fair-esm.")
-        return
+    hf_model_name = model_name if "/" in model_name else f"facebook/{model_name}"
 
-    # Load model
-    print(f"Loading model: {model_name}")
-    model, alphabet = pretrained.load_model_and_alphabet(model_name)
+    print(f"Loading model: {hf_model_name}")
+    tokenizer = AutoTokenizer.from_pretrained(hf_model_name)
+    model = AutoModel.from_pretrained(hf_model_name)
     model.eval()
 
-    if isinstance(model, MSATransformer):
-        raise ValueError("This script does not handle MSA Transformer models.")
-
-    if torch.cuda.is_available() and not nogpu:
-        model = model.cuda()
+    device = torch.device("cuda" if torch.cuda.is_available() and not nogpu else "cpu")
+    model = model.to(device)
+    if device.type == "cuda":
         print("Transferred model to GPU")
 
-    # Prepare dataset
-    dataset = FastaBatchedDataset.from_file(fasta_file)
-    batches = dataset.get_batch_indices(toks_per_batch, extra_toks_per_seq=1)
-    data_loader = torch.utils.data.DataLoader(
-        dataset,
-        collate_fn=alphabet.get_batch_converter(truncation_seq_length),
-        batch_sampler=batches
-    )
-    print(f"Read {fasta_file} with {len(dataset)} sequences")
+    # Load sequences from FASTA
+    records = list(SeqIO.parse(str(fasta_file), "fasta"))
+    # Sort by length descending so OOM fails fast
+    records.sort(key=lambda r: len(r.seq), reverse=True)
+    print(f"Read {fasta_file} with {len(records)} sequences")
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Adjust repr_layer index
-    repr_layer_idx = (repr_layer + model.num_layers + 1) % (model.num_layers + 1)
+    # Build batches by token budget (account for BOS + EOS)
+    batches = []
+    current_batch = []
+    current_max_len = 0
+    for record in records:
+        seq_len = min(len(record.seq), truncation_seq_length) + 2
+        new_max = max(current_max_len, seq_len)
+        if current_batch and (len(current_batch) + 1) * new_max > toks_per_batch:
+            batches.append(current_batch)
+            current_batch = [record]
+            current_max_len = seq_len
+        else:
+            current_batch.append(record)
+            current_max_len = new_max
+    if current_batch:
+        batches.append(current_batch)
 
-    # Extract embeddings
     print(f"Extracting mean embeddings (layer {repr_layer})...")
     with torch.no_grad():
-        for batch_idx, (labels, strs, toks) in enumerate(data_loader):
+        for batch_idx, batch in enumerate(batches):
             print(f"Processing batch {batch_idx + 1} of {len(batches)}")
 
-            if torch.cuda.is_available() and not nogpu:
-                toks = toks.to(device="cuda", non_blocking=True)
+            labels = [r.id for r in batch]
+            sequences = [str(r.seq)[:truncation_seq_length] for r in batch]
 
-            out = model(toks, repr_layers=[repr_layer_idx], return_contacts=False)
-            representations = out["representations"][repr_layer_idx].to(device="cpu")
+            inputs = tokenizer(
+                sequences,
+                return_tensors="pt",
+                padding=True,
+                truncation=True,
+                max_length=truncation_seq_length + 2,
+            ).to(device)
+
+            outputs = model(**inputs, output_hidden_states=True)
+            hidden_states = outputs.hidden_states[repr_layer].to("cpu")
+            attention_mask = inputs["attention_mask"].to("cpu")
 
             for i, label in enumerate(labels):
+                seq_tokens = attention_mask[i].sum().item()
+                # Exclude BOS (pos 0) and EOS (pos seq_tokens-1); mean over residue tokens
+                mean_repr = hidden_states[i, 1:seq_tokens - 1].mean(0).clone()
+
                 output_file = output_dir / f"{label}.pt"
                 output_file.parent.mkdir(parents=True, exist_ok=True)
 
-                truncate_len = min(truncation_seq_length, len(strs[i]))
-                mean_repr = representations[i, 1: truncate_len + 1].mean(0).clone()
-
                 result = {
                     "label": label,
-                    "mean_representations": {repr_layer_idx: mean_repr}
+                    "mean_representations": {repr_layer: mean_repr},
                 }
-
                 torch.save(result, output_file)
 
-    torch.cuda.empty_cache()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
     print(f"Embeddings saved to {output_dir}")
 
 
