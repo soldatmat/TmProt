@@ -209,8 +209,12 @@ def collect_embeddings(
 
     df = pd.DataFrame(rows)
     df.to_csv(output_path, index=False)
-    print(f"Saved {len(df)} embeddings to {output_path}")
-    print(f"Shape: {df.shape}")
+    try:
+        rel_path = pathlib.Path(output_path).relative_to(pathlib.Path.cwd())
+    except (ValueError, RuntimeError):
+        rel_path = output_path
+    print(f"✓ Saved {len(df)} embeddings to {rel_path}")
+    print(f"  Shape: {df.shape}")
 
 
 def main(csv_file: str, output_dir: str, model_name: str, repr_layer: int,
@@ -229,21 +233,31 @@ def main(csv_file: str, output_dir: str, model_name: str, repr_layer: int,
     split_suffix = f"_{split}" if split else ""
     final_csv_name = f"dataset_esm2{split_suffix}.csv"
 
+    # Show relative path for clarity
+    try:
+        from pathlib import Path
+        project_root = Path.cwd()
+        final_csv_rel = Path(output_path / final_csv_name).relative_to(project_root)
+    except (ValueError, RuntimeError):
+        final_csv_rel = output_path / final_csv_name
+
+    print(f"[ESM2] Extracting {final_csv_name} (split={split})...")
+    print(f"[ESM2] Output: {final_csv_rel}")
+
     if split:
-        # Filter the CSV to the requested split and write a temporary file
+        # Filter the CSV to the requested split if 'stage' column exists
         df_full = pd.read_csv(csv_file)
-        if "stage" not in df_full.columns:
-            print(f"Error: 'stage' column not found in {csv_file}")
-            return
-        df_split = df_full[df_full["stage"] == split]
-        if df_split.empty:
-            print(f"Error: no rows with stage='{split}' in {csv_file}")
-            return
-        temp_dir.mkdir(parents=True, exist_ok=True)
-        filtered_csv = str(temp_dir / f"{split}_sequences.csv")
-        df_split.to_csv(filtered_csv, index=False)
-        print(f"Filtered to {len(df_split)} '{split}' sequences")
-        csv_file = filtered_csv
+        if "stage" in df_full.columns:
+            df_split = df_full[df_full["stage"] == split]
+            if df_split.empty:
+                print(f"Error: no rows with stage='{split}' in {csv_file}")
+                return
+            temp_dir.mkdir(parents=True, exist_ok=True)
+            filtered_csv = str(temp_dir / f"{split}_sequences.csv")
+            df_split.to_csv(filtered_csv, index=False)
+            print(f"Filtered to {len(df_split)} '{split}' sequences")
+            csv_file = filtered_csv
+        # else: no 'stage' column, use the entire file (already split at file level)
 
     try:
         # Step 1: Convert CSV to FASTA

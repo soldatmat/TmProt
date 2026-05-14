@@ -51,8 +51,10 @@ class BaselineMLPStrategy:
         if split:
             cmd.extend(["--split", split])
 
+        split_suffix = f"_{split}" if split else ""
+        output_file = f"dataset_esm2{split_suffix}.csv"
         print(f"[Baseline MLP] Extracting ESM2 embeddings from {input_csv} (split={split})...")
-        print(f"[Baseline MLP] Output directory: {output_dir_abs}")
+        print(f"[Baseline MLP] Output: {output_path} → {output_file}")
         
         env = os.environ.copy()
         env["PYTHONPATH"] = str(project_root)
@@ -219,7 +221,7 @@ class BaselineMLPStrategy:
             ]:
                 if not os.path.exists(split_csv):
                     print(f"[Baseline MLP] Extracting ESM2 embeddings for ProMelt '{split}' split...")
-                    if not self.extract_embeddings(raw_csv, split_csv):
+                    if not self.extract_embeddings(raw_csv, split_csv, split):
                         return False
 
             train = pd.read_csv(train_raw_csv)[["ProteinID", "Tm"]]

@@ -162,7 +162,8 @@ class ESM3EmbeddingExtractor:
         pdb_dir: str = None,
         output_path: str = None,
         batch_size: int = 1,
-        save_interval: int = 10
+        save_interval: int = 10,
+        split: str = None,
     ) -> pd.DataFrame:
         """
         Extract embeddings from CSV file with sequences.
@@ -173,12 +174,21 @@ class ESM3EmbeddingExtractor:
             output_path: Optional path to save CSV with embeddings
             batch_size: Batch size (note: ESM3 API doesn't support true batching, so keep=1)
             save_interval: Save progress every N embeddings
+            split: If provided, filter rows where 'stage' column equals this value
 
         Returns:
             DataFrame with ProteinID and embedding columns
         """
         # Load CSV
         df = pd.read_csv(csv_path)
+
+        # Filter by split if provided and 'stage' column exists
+        if split:
+            if "stage" in df.columns:
+                df = df[df["stage"] == split]
+                if df.empty:
+                    raise ValueError(f"No rows found with stage='{split}' in {csv_path}")
+            # else: no 'stage' column, use the entire file (already split at file level)
 
         if "ProteinID" not in df.columns or "sequence" not in df.columns:
             raise ValueError("CSV must contain 'ProteinID' and 'sequence' columns")
@@ -297,6 +307,11 @@ Examples:
         default=1,
         help="Batch size (note: API doesn't support batching, keep=1)"
     )
+    parser.add_argument(
+        "--split",
+        default=None,
+        help="If provided, filter rows where 'stage' column equals this value (e.g. train, val, test)"
+    )
 
     args = parser.parse_args()
 
@@ -304,6 +319,25 @@ Examples:
     load_dotenv()
 
     try:
+        # Determine output file with split suffix
+        output_path = args.output
+        if args.split:
+            from pathlib import Path
+            output_path = str(Path(args.output))
+            # Inject split suffix before .csv
+            if output_path.endswith('.csv'):
+                output_path = output_path[:-4] + f"_{args.split}.csv"
+
+        # Show relative path for clarity
+        try:
+            from pathlib import Path
+            rel_path = Path(output_path).relative_to(Path.cwd())
+        except (ValueError, RuntimeError):
+            rel_path = output_path
+
+        print(f"[ESM3] Extracting {Path(output_path).name} (split={args.split})...")
+        print(f"[ESM3] Output: {rel_path}")
+
         # Initialize extractor
         extractor = ESM3EmbeddingExtractor(
             model_name=args.model,
@@ -314,12 +348,17 @@ Examples:
         result_df = extractor.extract_from_csv(
             csv_path=args.input_csv,
             pdb_dir=args.pdb_dir,
-            output_path=args.output,
-            batch_size=args.batch_size
+            output_path=output_path,
+            batch_size=args.batch_size,
+            split=args.split
         )
 
         if len(result_df) > 0:
-            print(f"\n✓ Successfully extracted {len(result_df)} embeddings")
+            try:
+                rel_output = Path(output_path).relative_to(Path.cwd())
+            except (ValueError, RuntimeError):
+                rel_output = output_path
+            print(f"\n✓ Saved {len(result_df)} embeddings to {rel_output}")
             sys.exit(0)
         else:
             print("\n✗ No embeddings were extracted")

@@ -109,7 +109,7 @@ class ESM3MLPStrategy:
                 print(f"[ESM3-MLP] ⚠ Could not initialize ESM3 extractor: {e}")
                 self.esm3_extractor = None
 
-    def _generate_embeddings_if_missing(self, csv_path: str, output_path: str, dataset_name: str) -> bool:
+    def _generate_embeddings_if_missing(self, csv_path: str, output_path: str, dataset_name: str, split: str = None) -> bool:
         """
         Check if embeddings exist. If not and ESM3 is available, generate them.
 
@@ -117,13 +117,14 @@ class ESM3MLPStrategy:
             csv_path: Path to input CSV with sequences
             output_path: Path to save embeddings
             dataset_name: Name for logging
+            split: Optional split (train/val/test) for filtered extraction
 
         Returns:
             True if embeddings exist or were generated, False otherwise
         """
         # Check if embeddings already exist
         if os.path.exists(output_path):
-            print(f"[ESM3-MLP] ✓ {dataset_name} embeddings already exist: {output_path}")
+            print(f"[ESM3-MLP] ✓ {dataset_name} embeddings already exist")
             return True
 
         # Try to generate if ESM3 is available
@@ -134,15 +135,16 @@ class ESM3MLPStrategy:
             print(f"[ESM3-MLP]   2. Add to .env: ESM3_API_TOKEN=your_token")
             print(f"[ESM3-MLP]   3. Run: python src/scripts/extract_esm3_embeddings.py \\")
             print(f"[ESM3-MLP]        -f {csv_path} \\")
-            print(f"[ESM3-MLP]        -o {os.path.dirname(output_path)}")
+            print(f"[ESM3-MLP]        -o {output_path}" + (f" \\\n[ESM3-MLP]        --split {split}" if split else ""))
             return False
 
-        print(f"[ESM3-MLP] → Generating {dataset_name} embeddings via ESM3...")
+        print(f"[ESM3-MLP] → Generating {dataset_name} embeddings via ESM3 (split={split})...")
         try:
             result_df = self.esm3_extractor.extract_from_csv(
                 csv_path=csv_path,
                 pdb_dir=self.pdb_dir,
-                output_path=output_path
+                output_path=output_path,
+                split=split,
             )
             if len(result_df) > 0:
                 print(f"[ESM3-MLP] ✓ Generated embeddings for {len(result_df)} proteins")
@@ -216,24 +218,36 @@ class ESM3MLPStrategy:
             promelt_raw_dir = os.path.join(promelt_dir, 'raw')
             promelt_processed_dir = os.path.join(promelt_dir, 'processed')
 
-            train = pd.read_csv(os.path.join(promelt_raw_dir, 'train_promelt_seq.csv'))[["ProteinID", "Tm"]]
-            test = pd.read_csv(os.path.join(promelt_raw_dir, 'test_promelt_seq.csv'))[["ProteinID", "Tm"]]
+            train_raw_csv = os.path.join(promelt_raw_dir, 'train_promelt_seq.csv')
+            test_raw_csv = os.path.join(promelt_raw_dir, 'test_promelt_seq.csv')
+            train_esm3_csv = os.path.join(promelt_processed_dir, 'meltome_esm3_train.csv')
+            test_esm3_csv = os.path.join(promelt_processed_dir, 'meltome_esm3_test.csv')
 
-            promelt_esm3_path = os.path.join(promelt_processed_dir, 'meltome_esm3.csv')
+            os.makedirs(promelt_processed_dir, exist_ok=True)
 
-            # Generate ProMelt embeddings if missing
-            promelt_raw_csv = os.path.join(promelt_raw_dir, 'train_promelt_seq.csv')
-            if os.path.exists(promelt_raw_csv):
-                self._generate_embeddings_if_missing(
-                    csv_path=promelt_raw_csv,
-                    output_path=promelt_esm3_path,
-                    dataset_name="ProMelt"
-                )
+            # Generate split-specific ProMelt embeddings if missing
+            for raw_csv, esm3_csv, split in [
+                (train_raw_csv, train_esm3_csv, 'train'),
+                (test_raw_csv, test_esm3_csv, 'test'),
+            ]:
+                if os.path.exists(raw_csv):
+                    if not os.path.exists(esm3_csv):
+                        print(f"[ESM3-MLP] Extracting ESM3 embeddings for ProMelt '{split}' split...")
+                        self._generate_embeddings_if_missing(
+                            csv_path=raw_csv,
+                            output_path=esm3_csv,
+                            dataset_name=f"ProMelt {split}",
+                            split=split
+                        )
 
-            embeddings = self.load_embeddings_df(promelt_esm3_path, "ProMelt ESM3").dropna()
+            train = pd.read_csv(train_raw_csv)[["ProteinID", "Tm"]]
+            test = pd.read_csv(test_raw_csv)[["ProteinID", "Tm"]]
 
-            promelt_train_df = pd.merge(train, embeddings, on="ProteinID")
-            promelt_test_df = pd.merge(test, embeddings, on="ProteinID")
+            embeddings_train = self.load_embeddings_df(train_esm3_csv, "ProMelt ESM3 train").dropna()
+            embeddings_test = self.load_embeddings_df(test_esm3_csv, "ProMelt ESM3 test").dropna()
+
+            promelt_train_df = pd.merge(train, embeddings_train, on="ProteinID")
+            promelt_test_df = pd.merge(test, embeddings_test, on="ProteinID")
 
             X_train = promelt_train_df.drop(columns=["ProteinID", "Tm"])
             y_train = promelt_train_df["Tm"]
