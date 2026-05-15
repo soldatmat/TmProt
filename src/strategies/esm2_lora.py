@@ -117,10 +117,12 @@ class ESM2LoRAStrategy:
         ]
 
         print(f"[ESM2-LoRA] Launching training with config: {config_path}")
-        
+
         env = os.environ.copy()
         env["PYTHONPATH"] = str(project_root)
-        
+        if not self.config.use_mlflow:
+            env["DISABLE_MLFLOW"] = "1"
+
         try:
             subprocess.run(cmd, check=True, cwd=str(project_root), env=env)
             print("[ESM2-LoRA] ✓ Training completed successfully!")

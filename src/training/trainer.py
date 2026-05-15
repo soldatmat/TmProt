@@ -2,6 +2,7 @@ import os
 import json
 import torch
 import pandas as pd
+from contextlib import nullcontext
 import mlflow
 import dagshub
 import transformers
@@ -25,22 +26,33 @@ from src.utils.helpers import set_seed, count_parameters, get_save_dirs
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
-def _setup_mlflow(experiment_name: str) -> None:
+def _setup_mlflow(experiment_name: str) -> bool:
     """Configure MLflow tracking. Reads credentials from environment variables.
 
-    Required env vars (set in .env, never commit that file):
+    Optional env vars (set in .env if you want MLflow logging):
       MLFLOW_TRACKING_URI   — e.g. https://dagshub.com/<user>/<repo>.mlflow
       DAGSHUB_REPO_OWNER    — your DagsHub username
       DAGSHUB_REPO_NAME     — your DagsHub repo name
-      DAGSHUB_USER_TOKEN    — your DagsHub token (dagshub.com/user/settings/tokens)
+    If not set, training proceeds without MLflow logging.
     """
-    tracking_uri = os.environ["MLFLOW_TRACKING_URI"]
-    repo_owner = os.environ["DAGSHUB_REPO_OWNER"]
-    repo_name = os.environ["DAGSHUB_REPO_NAME"]
+    # Check if MLflow is explicitly disabled
+    if os.environ.get("DISABLE_MLFLOW") == "1":
+        print("[Trainer] ⚠ MLflow disabled via DISABLE_MLFLOW env var")
+        return False
 
-    mlflow.set_tracking_uri(tracking_uri)
-    dagshub.init(repo_owner=repo_owner, repo_name=repo_name, mlflow=True)
-    mlflow.set_experiment(experiment_name)
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+    repo_owner = os.environ.get("DAGSHUB_REPO_OWNER")
+    repo_name = os.environ.get("DAGSHUB_REPO_NAME")
+
+    if tracking_uri and repo_owner and repo_name:
+        mlflow.set_tracking_uri(tracking_uri)
+        dagshub.init(repo_owner=repo_owner, repo_name=repo_name, mlflow=True)
+        mlflow.set_experiment(experiment_name)
+        print(f"[Trainer] ✓ MLflow enabled: {experiment_name}")
+        return True
+    else:
+        print("[Trainer] ⚠ MLflow env vars not set, training without experiment tracking")
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -80,10 +92,12 @@ def train_and_evaluate(config: ESMTrainerConfig):
     with open(os.path.join(save_dir, "config.json"), "w") as f:
         json.dump(config.__dict__, f, indent=4)
 
-    _setup_mlflow(config.experiment_name)
+    mlflow_enabled = _setup_mlflow(config.experiment_name)
+    mlflow_ctx = mlflow.start_run() if mlflow_enabled else nullcontext()
 
-    with mlflow.start_run():
-        mlflow.log_params(config.__dict__)
+    with mlflow_ctx:
+        if mlflow_enabled:
+            mlflow.log_params(config.__dict__)
 
         training_args = TrainingArguments(
             output_dir=save_dir,
@@ -130,12 +144,14 @@ def train_and_evaluate(config: ESMTrainerConfig):
         val_curve = os.path.join(figures_dir, "learning_curve_val.png")
         plot_learning_curves(train_losses, train_curve, label="Training Loss")
         plot_learning_curves(val_losses, val_curve, label="Validation Loss")
-        mlflow.log_artifact(train_curve)
-        mlflow.log_artifact(val_curve)
+        if mlflow_enabled:
+            mlflow.log_artifact(train_curve)
+            mlflow.log_artifact(val_curve)
 
         losses_csv = os.path.join(metrics_dir, "losses.csv")
         df.to_csv(losses_csv, index=False)
-        mlflow.log_artifact(losses_csv)
+        if mlflow_enabled:
+            mlflow.log_artifact(losses_csv)
 
         trainer.save_model(save_dir)
         tokenizer.save_pretrained(save_dir)
@@ -150,5 +166,6 @@ def train_and_evaluate(config: ESMTrainerConfig):
             **{f"test_{k}": v for k, v in eval_test.items()},
         }
         save_metrics_to_json(metrics, os.path.join(metrics_dir, "final_metrics_all.json"))
-        mlflow.log_metrics({k: v for k, v in metrics.items() if isinstance(v, (int, float))})
-        mlflow.log_artifact(os.path.join(metrics_dir, "final_metrics_all.json"))
+        if mlflow_enabled:
+            mlflow.log_metrics({k: v for k, v in metrics.items() if isinstance(v, (int, float))})
+            mlflow.log_artifact(os.path.join(metrics_dir, "final_metrics_all.json"))
