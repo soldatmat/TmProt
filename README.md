@@ -4,7 +4,7 @@
 
 # TmProt Predictor
 
-Protein melting temperature (Tm) prediction using protein language models. Given a protein sequence (and optionally its 3D structure), the models predict how thermally stable it is.
+Protein melting temperature (Tm) prediction using protein language models. Given a protein sequence (and 3D structures for the third strategy), the models predict how thermally stable it is.
 
 Three prediction strategies are available:
 
@@ -12,7 +12,7 @@ Three prediction strategies are available:
 |----------|-------|-------|
 | **Baseline MLP** | ESM2 (650M) + MLP | Fastest to run |
 | **ESM2-LoRA** | ESM2 fine-tuned with LoRA | Best sequence-only accuracy |
-| **ESM3-MLP** | ESM3 (98B) + MLP | Requires free API token |
+| **ESM3-MLP** | ESM3 (98B) + MLP | Requires free API token and 3D protein structures (PDB) |
 
 ## Workflow
 
@@ -143,9 +143,9 @@ ESM3_API_TOKEN=your_token_here
 python src/scripts/run_strategies.py --strategies esm3_mlp
 ```
 
-**Optional: Provide PDB structures for better accuracy**
+**Required: Provide PDB structures**
 
-If you have PDB structure files for the proteins, place them in `data/pdb_structures/{ProteinID}.pdb`. The pipeline picks them up automatically and uses structure information to improve embedding quality.
+To run the ESM3-MLP strategy, 3D protein structure files are required. Place the PDB files in `data/pdb_structures/{ProteinID}.pdb`. The pipeline automatically retrieves them to generate structural embeddings with ESM-3.
 
 ---
 
@@ -190,4 +190,4 @@ images/           # Output: scatter plots, ROC curves, enrichment plots
 
 If you use TmProt in your research, please cite:
 
-[**TmProt: Protein melting temperature prediction using protein language models**](https://doi.org/10.64898/2026.05.07.723192)
+[**Investigation of Protein Melting Temperature Prediction with Cross-Method Validation on Biophysical Data**](https://doi.org/10.64898/2026.05.07.723192)
