@@ -5,6 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tmprot-predictor"
 version = "0.1.0"
+license = {file = "LICENSE"}
 dependencies = [
     "omegaconf>=2.3",
     "torch>=2.5.1",
