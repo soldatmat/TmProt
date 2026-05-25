@@ -220,8 +220,8 @@ class ESM3MLPStrategy:
 
             train_raw_csv = os.path.join(promelt_raw_dir, 'train_promelt_seq.csv')
             test_raw_csv = os.path.join(promelt_raw_dir, 'test_promelt_seq.csv')
-            train_esm3_csv = os.path.join(promelt_processed_dir, 'meltome_esm3_train.csv')
-            test_esm3_csv = os.path.join(promelt_processed_dir, 'meltome_esm3_test.csv')
+            train_esm3_csv = os.path.join(promelt_processed_dir, 'dataset_esm3_train.csv')
+            test_esm3_csv = os.path.join(promelt_processed_dir, 'dataset_esm3_test.csv')
 
             os.makedirs(promelt_processed_dir, exist_ok=True)
 
