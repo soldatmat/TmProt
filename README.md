@@ -125,6 +125,42 @@ python src/scripts/run_strategies.py --strategies all --mlflow
 
 ---
 
+## Quick Prediction with TmProt 1.0 CLI
+
+The production ESM2-LoRA model (TmProt 1.0) can be used directly from the command line without running full training pipelines:
+
+### Installation
+
+```bash
+cd tmprot-1.0
+pip install -e .
+```
+
+### Usage
+
+Predict thermostability for a FASTA file:
+
+```bash
+tmprot --input proteins.fasta --output predictions/ --threshold 60.0 --delimiter "\t"
+```
+
+**Arguments:**
+- `--input, -i` — FASTA file with protein sequences (required)
+- `--output, -o` — Output directory for CSV results (optional)
+- `--threshold, -t` — Thermostability threshold in °C (default: 60.0)
+- `--delimiter, -d` — CSV delimiter (default: tab)
+
+**Example output:**
+```
+Rank,ID,Predicted Tm [°C],Thermostable
+1,protein_A,65.5,Yes
+2,protein_B,54.2,No
+```
+
+For more details, see the [tmprot-1.0 package](tmprot-1.0/) documentation.
+
+---
+
 ## ESM3-MLP Setup
 
 ESM3-MLP needs a free API token from EvolutionaryScale to generate protein embeddings.
