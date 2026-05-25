@@ -145,7 +145,22 @@ python src/scripts/run_strategies.py --strategies esm3_mlp
 
 **Required: Provide PDB structures**
 
-To run the ESM3-MLP strategy, 3D protein structure files are required. Place the PDB files in `data/pdb_structures/{ProteinID}.pdb`. The pipeline automatically retrieves them to generate structural embeddings with ESM-3.
+To run the ESM3-MLP strategy, 3D protein structure files are required. Use the included download script to fetch AlphaFold2 structures for all UniProt IDs in the dataset:
+
+```bash
+# Download all available PDB structures
+python scripts/download_pdb_structures.py
+
+# See how many would be downloaded first
+python scripts/download_pdb_structures.py --dry-run
+
+# Resume after interruption (skips already-downloaded files)
+python scripts/download_pdb_structures.py --resume
+```
+
+PDB files are placed in `data/pdb_structures/{ProteinID}.pdb` automatically. The pipeline then uses them to generate structural embeddings with ESM-3.
+
+> **Note:** Only datasets with UniProt IDs (ProMelt, BRENDA, FireProt) can be auto-downloaded. Custom-ID datasets (CAS, ERED, HLD) fall back to sequence-only mode. For UniProt IDs missing from AlphaFold DB, we recommend [**OmegaFold**](https://github.com/HeliXonProtein/OmegaFold) to generate the missing structures — it runs locally on GPU without a database dependency and was used in the original TmProt study to cover proteins not found in AlphaFold DB.
 
 ---
 
@@ -164,6 +179,10 @@ Saves ROC curves, enrichment plots, and scatter plots to `images/`.
 ## Project Structure
 
 ```
+scripts/
+  setup_data.py              # Download datasets from Zenodo
+  download_pdb_structures.py # Download AlphaFold2 PDB files for ESM3-MLP
+
 src/
   strategies/     # Three prediction strategies (baseline_mlp, esm2_lora, esm3_mlp)
   scripts/        # Entry points: run_strategies.py, extract_esm2_embeddings.py
@@ -175,7 +194,7 @@ src/
 data/
   promelt/        # ProMelt training and test sets
   evaluation_sets/  # 6 independent evaluation datasets
-  pdb_structures/ # Optional PDB files for ESM3-MLP
+  pdb_structures/ # PDB files for ESM3-MLP (auto-downloaded)
 
 models/           # Output: saved models, predictions, metrics
 images/           # Output: scatter plots, ROC curves, enrichment plots
