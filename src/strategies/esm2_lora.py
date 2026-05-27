@@ -4,7 +4,7 @@ from pathlib import Path
 
 import torch
 import pandas as pd
-from transformers import Trainer, DefaultDataCollator
+from transformers import Trainer, TrainingArguments, DefaultDataCollator
 
 from src.strategies.config import StrategyConfig
 from src.utils.helpers import load_config
@@ -71,6 +71,7 @@ class ESM2LoRAStrategy:
                 )
                 trainer = Trainer(
                     model=model,
+                    args=TrainingArguments(output_dir=self.output_dir, report_to="none"),
                     eval_dataset=dataset,
                     data_collator=DefaultDataCollator(),
                     compute_metrics=compute_metrics,

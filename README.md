@@ -20,7 +20,7 @@ Three prediction strategies are available:
   <img src="assets/scheme.jpg" alt="TmProt Workflow: Three Prediction Strategies" width="900"/>
 </p>
 
-**Figure 1: TmProt development workflow.** The training dataset, ProMelt (comprising 45,441 proteins), was assembled by merging and length-filtering two proteomics-based sources: Meltome Atlas (n=41,916) and ProThermDB (n=3,525). The resulting dataset was split at 25% maximum sequence identity into training, validation, and test subsets. Three modeling strategies of increasing complexity were evaluated: 
+**Figure 1: TmProt development workflow.** The training dataset, ProMelt (comprising 45,441 proteins), was assembled by merging and length-filtering two proteomics-based sources: Meltome Atlas (n=41,916) and ProThermDB (n=3,525). The resulting dataset was split at 25% maximum sequence identity into training, validation, and test subsets. Three modeling strategies of increasing complexity were evaluated:
 - **Baseline MLP** uses frozen ESM-2 embeddings as input features to an MLP regressor with two hidden layers of 64 and 32 neurons, respectively
 - **ESM2-LoRA** applies Low-Rank Adaptation (LoRA) fine-tuning directly to ESM-2 transformer blocks for end-to-end thermostability regression, where ΔW denotes the trainable low-rank weight updates while the original ESM-2 weights remain frozen
 - **ESM3-MLP** generates structural embeddings from ESM-3 using protein structures retrieved from AlphaFoldDB as input to an MLP regressor with the same architecture as Baseline MLP
@@ -39,6 +39,44 @@ Use the web interface for quick predictions without setting up the local environ
 
 ## Getting Started
 
+### Step 0 — Quick Prediction with TmProt 1.0 CLI
+
+The production ESM2-LoRA model (TmProt 1.0) is bundled as a standalone CLI tool. **If you only want to predict thermostability, install this and skip Steps 1 and beyond.** If you want to run the full training and evaluation pipeline on your own data or reproduce our results, start with Step 1.
+
+```bash
+cd tmprot-1.0
+pip install -e .
+```
+
+Predict thermostability for a FASTA file:
+
+```bash
+tmprot --input proteins.fasta --outdir predictions/ --threshold 60.0
+```
+
+**Arguments:**
+- `--input, -i` — FASTA file with protein sequences (required)
+- `--outdir, -o` — Output directory for CSV results (optional)
+- `--threshold, -t` — Thermostability threshold in °C (default: 60.0)
+- `--delimiter, -d` — CSV delimiter (default: tab)
+
+**Example output (`predictions/proteins.csv`):**
+```
+Rank  ID        Predicted Tm [°C]  Thermostable
+1     protein_A  65.5              Yes
+2     protein_B  54.2              No
+```
+
+For more details, see the [tmprot-1.0 package README](tmprot-1.0/README.md).
+
+> **Don't want to set up anything?** Use the [web server](https://loschmidt.chemi.muni.cz/tmprot) instead.
+
+---
+
+## Full Pipeline — Training and Evaluation from Scratch
+
+Follow the steps below to reproduce the full TmProt training pipeline or train your own models.
+
 ### 1. Clone and set up environment
 
 **Option A: Conda (recommended for development)**
@@ -51,7 +89,7 @@ conda env create -f environment.yaml
 conda activate tmprot
 ```
 
-**Option B: Pip (for package installation)**
+**Option B: Pip**
 
 ```bash
 git clone git@github.com:loschmidt/TmProt.git
@@ -125,42 +163,6 @@ python src/scripts/run_strategies.py --strategies all --mlflow
 
 ---
 
-## Quick Prediction with TmProt 1.0 CLI
-
-The production ESM2-LoRA model (TmProt 1.0) can be used directly from the command line without running full training pipelines:
-
-### Installation
-
-```bash
-cd tmprot-1.0
-pip install -e .
-```
-
-### Usage
-
-Predict thermostability for a FASTA file:
-
-```bash
-tmprot --input proteins.fasta --output predictions/ --threshold 60.0 --delimiter "\t"
-```
-
-**Arguments:**
-- `--input, -i` — FASTA file with protein sequences (required)
-- `--output, -o` — Output directory for CSV results (optional)
-- `--threshold, -t` — Thermostability threshold in °C (default: 60.0)
-- `--delimiter, -d` — CSV delimiter (default: tab)
-
-**Example output:**
-```
-Rank,ID,Predicted Tm [°C],Thermostable
-1,protein_A,65.5,Yes
-2,protein_B,54.2,No
-```
-
-For more details, see the [tmprot-1.0 package](tmprot-1.0/) documentation.
-
----
-
 ## ESM3-MLP Setup
 
 ESM3-MLP needs a free API token from EvolutionaryScale to generate protein embeddings.
@@ -215,6 +217,12 @@ Saves ROC curves, enrichment plots, and scatter plots to `images/`.
 ## Project Structure
 
 ```
+tmprot-1.0/                # Standalone CLI package (pip install -e .)
+  src/tmprot/
+    cli.py                 # tmprot command entry point
+    helpers.py             # Model loading (ESM2-LoRA)
+    model/                 # Pre-trained LoRA adapter
+
 scripts/
   setup_data.py              # Download datasets from Zenodo
   download_pdb_structures.py # Download AlphaFold2 PDB files for ESM3-MLP
