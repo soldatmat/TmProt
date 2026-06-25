@@ -76,14 +76,8 @@ def print_auto_logged_info(r: Run) -> None:
 
 
 def get_save_dirs(config):
-    """Build output directory paths including experiment_name segment."""
-    save_dir = os.path.join(
-        config.output_dir_base,
-        f"rank_{config.r}",
-        f"alpha_{config.lora_alpha}",
-        f"{config.model_name.split('/')[-1]}-lora-{config.num_train_epochs}epochs",
-        f"{config.experiment_name}"
-    )
+    """Build output directory paths."""
+    save_dir = config.output_dir_base
     save_metrics_dir = os.path.join(save_dir, "metrics")
     save_figures_dir = os.path.join(save_dir, "figures")
     os.makedirs(save_dir, exist_ok=True)

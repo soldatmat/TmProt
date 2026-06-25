@@ -1,5 +1,7 @@
 import time
 import csv
+import json
+import hashlib
 import click
 import torch
 import os
@@ -19,6 +21,33 @@ MODEL_NAME = "esm2_t33_650M_UR50D"
 CURRENT_DIR = Path(__file__).parent
 PATH_MODEL = CURRENT_DIR / "model"
 VALID_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
+
+# Tm is a property of the sequence alone — the threshold only controls the Yes/No
+# label. So we persist {sequence_hash: tm} across runs: re-running with a different
+# threshold becomes a pure re-label with no model inference. The cache is keyed by
+# (model name + sequence) so a different model never returns stale Tm values.
+DEFAULT_CACHE_PATH = Path.home() / ".cache" / "tmprot" / "tm_cache.json"
+
+
+def _cache_key(seq: str) -> str:
+    """Stable key for a sequence under the current model."""
+    return hashlib.sha256(f"{MODEL_NAME}\n{seq}".encode("utf-8")).hexdigest()
+
+
+def _load_cache(path: Path) -> dict:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _save_cache(path: Path, cache: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f)
+    os.replace(tmp, path)  # atomic, so a crash mid-write can't corrupt the cache
 
 
 @click.command()
@@ -49,7 +78,13 @@ VALID_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
     default="\t",
     help="CSV delimiter (default: tab)",
 )
-def predict(input: str, outdir: str = None, threshold: float = 60.0, delimiter: str = "\t"):
+@click.option(
+    "--no-cache",
+    is_flag=True,
+    default=False,
+    help="Disable the on-disk Tm cache (always re-run inference)",
+)
+def predict(input: str, outdir: str = None, threshold: float = 60.0, delimiter: str = "\t", no_cache: bool = False):
     """
     Predict protein thermostability (Tm) from FASTA sequences.
 
@@ -57,10 +92,6 @@ def predict(input: str, outdir: str = None, threshold: float = 60.0, delimiter: 
     Output: CSV with Rank, ID, Predicted Tm, Thermostable (Yes/No)
     """
     start_time = time.time()
-
-    click.echo("Loading model...")
-    model, tokenizer = load_model(MODEL_NAME, PATH_MODEL, DEVICE)
-    model.eval()
 
     click.echo(f"Parsing FASTA file: {input}")
     try:
@@ -74,6 +105,12 @@ def predict(input: str, outdir: str = None, threshold: float = 60.0, delimiter: 
         raise click.Abort()
 
     click.echo(f"Found {len(records)} sequence(s)")
+
+    cache = {} if no_cache else _load_cache(DEFAULT_CACHE_PATH)
+    # Defer model loading until we hit a cache miss — a fully-cached run (e.g. just
+    # changing --threshold) then skips the slow load entirely.
+    model = tokenizer = None
+    cache_hits = 0
 
     results = []
     for i, record in enumerate(records, 1):
@@ -91,28 +128,48 @@ def predict(input: str, outdir: str = None, threshold: float = 60.0, delimiter: 
             click.echo(f"⚠ Sequence '{record['id']}' has invalid chars: {invalid}, skipping", err=True)
             continue
 
-        inputs = tokenizer(
-            seq, return_tensors="pt", max_length=512, truncation=True, padding=True
-        )
-        inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
+        key = _cache_key(seq)
+        if not no_cache and key in cache:
+            prediction = cache[key]
+            cache_hits += 1
+            source = "cached"
+        else:
+            if model is None:
+                click.echo("Loading model...")
+                model, tokenizer = load_model(MODEL_NAME, PATH_MODEL, DEVICE)
+                model.eval()
 
-        with torch.no_grad():
-            outputs = model(**inputs)
-            prediction = outputs.logits.squeeze().item()
+            inputs = tokenizer(
+                seq, return_tensors="pt", max_length=512, truncation=True, padding=True
+            )
+            inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
 
+            with torch.no_grad():
+                outputs = model(**inputs)
+                prediction = round(outputs.logits.squeeze().item(), 2)
+            cache[key] = prediction
+            source = "computed"
+
+        # Threshold is applied here, after the (cached or fresh) Tm — so re-running
+        # with a different threshold re-labels without any inference.
         thermostable = "Yes" if prediction > threshold else "No"
-        click.echo(f"  [{i}] {record['id']}: {prediction:.2f}°C → {thermostable}")
+        click.echo(f"  [{i}] {record['id']}: {prediction:.2f}°C → {thermostable} ({source})")
         results.append({
             "id": record["id"],
-            "tm": round(prediction, 2),
+            "tm": prediction,
             "thermostable": thermostable
         })
+
+    if not no_cache:
+        _save_cache(DEFAULT_CACHE_PATH, cache)
 
     results_sorted = sorted(results, key=lambda x: x["tm"], reverse=True)
     elapsed = time.time() - start_time
 
     click.echo(f"\n{'='*60}")
     click.echo(f"Predictions: {len(results_sorted)} | Thermostable (>{threshold}°C): {sum(1 for r in results_sorted if r['thermostable'] == 'Yes')}")
+    if not no_cache:
+        click.echo(f"Cache hits: {cache_hits}/{len(results_sorted)} (skipped inference)")
     click.echo(f"Time: {elapsed:.2f}s")
 
     if outdir:
